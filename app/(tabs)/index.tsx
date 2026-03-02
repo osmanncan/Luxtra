@@ -19,6 +19,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AdBanner } from '../../src/components/AdBanner';
 import { SpendingCard } from '../../src/components/home/SpendingCard';
 import { UpcomingItem } from '../../src/components/home/UpcomingItem';
 import { FREE_LIMITS } from '../../src/store/proFeatures';
@@ -81,11 +82,11 @@ export default function OverviewScreen() {
   }, [syncData]);
 
   useEffect(() => {
-    
+
     if (streakCount >= 3 && !achievements.includes('streak_3')) unlockAchievement('streak_3');
     if (streakCount >= 7 && !achievements.includes('streak_7')) {
       unlockAchievement('streak_7');
-      
+
       setTimeout(async () => {
         try {
           if (await StoreReview.hasAction()) {
@@ -122,10 +123,10 @@ export default function OverviewScreen() {
   const lifeScore = Math.round(paymentScore + taskScore + budgetScore + streakScore);
 
   const getScoreColor = (score: number) => {
-    if (score >= 90) return '#3b82f6'; 
-    if (score >= 70) return '#10B981'; 
-    if (score >= 40) return '#F59E0B'; 
-    return '#EF4444'; 
+    if (score >= 90) return '#3b82f6';
+    if (score >= 70) return '#10B981';
+    if (score >= 40) return '#F59E0B';
+    return '#EF4444';
   };
   const scoreColor = getScoreColor(lifeScore);
   useEffect(() => {
@@ -233,7 +234,7 @@ export default function OverviewScreen() {
             </TouchableOpacity>
           </View>
 
-          {}
+          { }
           <Animated.View style={{ opacity: card1Anim, transform: [{ translateY: card1Slide }] }}>
             {topCategory ? (
               <View style={[s.trackCard, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
@@ -331,7 +332,7 @@ export default function OverviewScreen() {
               </View>
             )}
 
-            {}
+            <AdBanner />
 
             {!isPro && (
               <TouchableOpacity
