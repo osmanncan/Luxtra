@@ -3,19 +3,19 @@ import { useRouter } from 'expo-router';
 import { Plus, Search } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert,
-  Animated,
-  Platform,
-  RefreshControl,
-  SectionList,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Alert,
+    Animated,
+    Platform,
+    RefreshControl,
+    SectionList,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
-import ConfettiCannon from 'react-native-confetti-cannon';
+import { SafeConfettiCannon } from '../../src/components/ConfettiUtils';
 import SwipeableRow from '../../src/components/SwipeableRow';
 import { TimelineItem } from '../../src/components/timeline/TimelineItem';
 import { FREE_LIMITS } from '../../src/store/proFeatures';
@@ -242,7 +242,7 @@ export default function TimelineScreen() {
             </View>
           }
         />
-        <ConfettiCannon
+        <SafeConfettiCannon
           ref={confettiRef}
           count={50}
           origin={{ x: -10, y: 0 }}

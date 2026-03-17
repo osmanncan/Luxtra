@@ -212,7 +212,14 @@ export const useStore = create<AppState>()(
         const cleanEmail = email?.trim() || '';
         const cleanPassword = password?.trim() || '';
 
-        const { supabase } = await import('../services/supabase');
+        const { getSupabaseClient } = await import('../services/supabase');
+        const supabase = getSupabaseClient();
+        if (!supabase) {
+          return {
+            success: false,
+            error: 'Sunucu bağlantısı yapılandırılmamış. Lütfen uygulamayı güncelle veya destek ile iletişime geç.'
+          };
+        }
         const { data, error } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
           password: cleanPassword
@@ -241,9 +248,20 @@ export const useStore = create<AppState>()(
       },
 
       syncData: async () => {
-        const { supabase } = await import('../services/supabase');
+        const { getSupabaseClient } = await import('../services/supabase');
+        const supabase = getSupabaseClient();
+        if (!supabase) return;
+        
         const { data: { user }, error: userError } = await supabase.auth.getUser();
-        if (userError || !user) return;
+        
+        if (userError) {
+          if (userError.message.includes('Refresh Token') || userError.message.includes('invalid_grant')) {
+             console.warn('[Luxtra] Session expired or invalid, logging out...');
+             await get().logout();
+          }
+          return;
+        }
+        if (!user) return;
 
         const currentUser = get().user;
         const isProReal = user.user_metadata?.is_pro === true;
@@ -302,7 +320,11 @@ export const useStore = create<AppState>()(
         const cleanEmail = email?.trim() || '';
         const cleanPassword = password?.trim() || '';
 
-        const { supabase } = await import('../services/supabase');
+        const { getSupabaseClient } = await import('../services/supabase');
+        const supabase = getSupabaseClient();
+        if (!supabase) {
+          return { success: false, error: 'Sunucu bağlantısı yapılandırılmamış. Lütfen daha sonra tekrar dene.' };
+        }
         const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
           password: cleanPassword,
@@ -331,13 +353,18 @@ export const useStore = create<AppState>()(
       },
 
       logout: async () => {
-        const { supabase } = await import('../services/supabase');
-        await supabase.auth.signOut();
+        const { getSupabaseClient } = await import('../services/supabase');
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          await supabase.auth.signOut();
+        }
         set({ user: null });
       },
 
       updateProfile: async (updates) => {
-        const { supabase } = await import('../services/supabase');
+        const { getSupabaseClient } = await import('../services/supabase');
+        const supabase = getSupabaseClient();
+        if (!supabase) return;
         const { error } = await supabase.auth.updateUser({
           data: { full_name: updates.name },
         });
@@ -597,7 +624,9 @@ export const useStore = create<AppState>()(
         } catch (e) { console.log('Notification error:', e); }
 
         try {
-          const { supabase } = await import('../services/supabase');
+          const { getSupabaseClient } = await import('../services/supabase');
+          const supabase = getSupabaseClient();
+          if (!supabase) return;
           const { data: { session }, error: sessionError } = await supabase.auth.getSession();
 
           if (session && !sessionError) {
@@ -625,11 +654,17 @@ export const useStore = create<AppState>()(
         }
       },
       removeSubscription: async (id: string) => {
-        const { supabase } = await import('../services/supabase');
-        const { data: { session } } = await supabase.auth.getSession();
-
-        if (session) {
-          await supabase.from('subscriptions').delete().eq('id', id);
+        try {
+          const { getSupabaseClient } = await import('../services/supabase');
+          const supabase = getSupabaseClient();
+          if (supabase) {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session) {
+              await supabase.from('subscriptions').delete().eq('id', id);
+            }
+          }
+        } catch (e) {
+          console.error('Supabase error in removeSubscription:', e);
         }
 
         set((state) => {
@@ -642,23 +677,29 @@ export const useStore = create<AppState>()(
         }
       },
       updateSubscription: async (id: string, updates: Partial<Subscription>) => {
-        const { supabase } = await import('../services/supabase');
-        const { data: { session } } = await supabase.auth.getSession();
+        try {
+          const { getSupabaseClient } = await import('../services/supabase');
+          const supabase = getSupabaseClient();
+          if (supabase) {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session) {
+              const dbUpdates: any = {};
+              if (updates.name !== undefined) dbUpdates.name = updates.name;
+              if (updates.amount !== undefined) dbUpdates.amount = updates.amount;
+              if (updates.currency !== undefined) dbUpdates.currency = updates.currency;
+              if (updates.billingCycle !== undefined) dbUpdates.billing_cycle = updates.billingCycle;
+              if (updates.nextBillingDate !== undefined) dbUpdates.next_billing_date = updates.nextBillingDate;
+              if (updates.category !== undefined) dbUpdates.category = updates.category;
+              if (updates.icon !== undefined) dbUpdates.icon = updates.icon;
+              if (updates.isPaid !== undefined) dbUpdates.is_paid = updates.isPaid;
+              if (updates.reminderDays !== undefined) dbUpdates.reminder_days = updates.reminderDays;
+              if (updates.reminderDate !== undefined) dbUpdates.reminder_date = updates.reminderDate;
 
-        if (session) {
-          const dbUpdates: any = {};
-          if (updates.name !== undefined) dbUpdates.name = updates.name;
-          if (updates.amount !== undefined) dbUpdates.amount = updates.amount;
-          if (updates.currency !== undefined) dbUpdates.currency = updates.currency;
-          if (updates.billingCycle !== undefined) dbUpdates.billing_cycle = updates.billingCycle;
-          if (updates.nextBillingDate !== undefined) dbUpdates.next_billing_date = updates.nextBillingDate;
-          if (updates.category !== undefined) dbUpdates.category = updates.category;
-          if (updates.icon !== undefined) dbUpdates.icon = updates.icon;
-          if (updates.isPaid !== undefined) dbUpdates.is_paid = updates.isPaid;
-          if (updates.reminderDays !== undefined) dbUpdates.reminder_days = updates.reminderDays;
-          if (updates.reminderDate !== undefined) dbUpdates.reminder_date = updates.reminderDate;
-
-          await supabase.from('subscriptions').update(dbUpdates).eq('id', id);
+              await supabase.from('subscriptions').update(dbUpdates).eq('id', id);
+            }
+          }
+        } catch (e) {
+          console.error('Supabase error in updateSubscription:', e);
         }
 
         set((state) => {
@@ -670,12 +711,18 @@ export const useStore = create<AppState>()(
         const sub = get().subscriptions.find((s: Subscription) => s.id === id);
         if (!sub) return;
 
-        const { supabase } = await import('../services/supabase');
-        const { data: { session } } = await supabase.auth.getSession();
-
         const newState = !sub.isPaid;
-        if (session) {
-          await supabase.from('subscriptions').update({ is_paid: newState }).eq('id', id);
+        try {
+          const { getSupabaseClient } = await import('../services/supabase');
+          const supabase = getSupabaseClient();
+          if (supabase) {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session) {
+              await supabase.from('subscriptions').update({ is_paid: newState }).eq('id', id);
+            }
+          }
+        } catch (e) {
+          console.error('Supabase error in markSubscriptionPaid:', e);
         }
 
         set((state) => ({
@@ -713,7 +760,9 @@ export const useStore = create<AppState>()(
         } catch (e) { console.log('Notification error:', e); }
 
         try {
-          const { supabase } = await import('../services/supabase');
+          const { getSupabaseClient } = await import('../services/supabase');
+          const supabase = getSupabaseClient();
+          if (!supabase) return;
           const { data: { session }, error: sessionError } = await supabase.auth.getSession();
 
           if (session && !sessionError) {
@@ -743,12 +792,18 @@ export const useStore = create<AppState>()(
         const task = get().tasks.find((t: Task) => t.id === id);
         if (!task) return;
 
-        const { supabase } = await import('../services/supabase');
-        const { data: { session } } = await supabase.auth.getSession();
-
         const newState = !task.isCompleted;
-        if (session) {
-          await supabase.from('tasks').update({ is_completed: newState }).eq('id', id);
+        try {
+          const { getSupabaseClient } = await import('../services/supabase');
+          const supabase = getSupabaseClient();
+          if (supabase) {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session) {
+              await supabase.from('tasks').update({ is_completed: newState }).eq('id', id);
+            }
+          }
+        } catch (e) {
+          console.error('Supabase error in toggleTask:', e);
         }
 
         set((state) => ({
@@ -759,11 +814,17 @@ export const useStore = create<AppState>()(
       },
 
       deleteTask: async (id: string) => {
-        const { supabase } = await import('../services/supabase');
-        const { data: { session } } = await supabase.auth.getSession();
-
-        if (session) {
-          await supabase.from('tasks').delete().eq('id', id);
+        try {
+          const { getSupabaseClient } = await import('../services/supabase');
+          const supabase = getSupabaseClient();
+          if (supabase) {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session) {
+              await supabase.from('tasks').delete().eq('id', id);
+            }
+          }
+        } catch (e) {
+          console.error('Supabase error in deleteTask:', e);
         }
 
         set((state) => ({

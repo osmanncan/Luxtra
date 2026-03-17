@@ -69,30 +69,36 @@ export default function RootLayout() {
     import('../src/services/purchaseService').then(({ PurchaseService }) => {
       PurchaseService.initialize();
     });
-    import('../src/services/supabase').then(({ supabase }) => {
-      supabase.auth.onAuthStateChange(async (_event, session) => {
+    import('../src/services/supabase').then(({ getSupabaseClient }) => {
+      const supabase = getSupabaseClient();
+      if (!supabase) return;
+      supabase.auth.onAuthStateChange(async (event, session) => {
         if (session) {
-          useStore.getState().setUser({
-            name: session.user.user_metadata.full_name || 'Kullanıcı',
-            email: session.user.email!,
-            isPro: false
-          });
-          useStore.getState().syncData();
+          const currentState = useStore.getState().user;
+          // Sadece kullanıcı değiştiyse veya henüz set edilmemişse güncelle
+          if (!currentState || currentState.email !== session.user.email) {
+            useStore.getState().setUser({
+              name: session.user.user_metadata.full_name || 'Kullanıcı',
+              email: session.user.email!,
+              isPro: currentState?.isPro || false
+            });
+            useStore.getState().syncData();
+          }
+
           try {
             const { PurchaseService } = await import('../src/services/purchaseService');
             await PurchaseService.identifyUser(session.user.id);
             const isPro = await PurchaseService.checkProStatus();
             if (isPro) {
-              useStore.getState().setUser({
-                name: session.user.user_metadata.full_name || 'Kullanıcı',
-                email: session.user.email!,
-                isPro: true,
-              });
+              const latestUser = useStore.getState().user;
+              if (latestUser) {
+                useStore.getState().setUser({ ...latestUser, isPro: true });
+              }
             }
           } catch (e) {
-            console.log('[Luxtra] RevenueCat check skipped (not available):', e);
+            console.log('[Luxtra] RevenueCat check skipped:', e);
           }
-        } else {
+        } else if (event === 'SIGNED_OUT') {
           useStore.getState().setUser(null);
         }
       });
@@ -132,7 +138,9 @@ export default function RootLayout() {
         const accessToken = urlObj.searchParams.get('access_token');
 
         if (accessToken && refreshToken) {
-          const { supabase } = await import('../src/services/supabase');
+          const { getSupabaseClient } = await import('../src/services/supabase');
+          const supabase = getSupabaseClient();
+          if (!supabase) return;
           await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken

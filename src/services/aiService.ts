@@ -79,8 +79,12 @@ export async function getAIInsight(context: AIContext, userQuestion?: string): P
     const prompt = buildPrompt(context, userQuestion);
 
     try {
-        const { supabase } = await import('./supabase');
-        const { data: { session } } = await supabase.auth.getSession();
+           const { getSupabaseClient } = await import('./supabase');
+           const supabase = getSupabaseClient();
+           if (!supabase) {
+               return userQuestion ? "Sunucu bağlantısı yapılandırılmamış. Lütfen daha sonra tekrar dene." : generateLocalInsight(context);
+           }
+           const { data: { session } } = await supabase.auth.getSession();
         
         if (!session) {
              return userQuestion ? "Oturum süresi dolmuş. Lütfen tekrar giriş yap." : generateLocalInsight(context);

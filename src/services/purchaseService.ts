@@ -25,6 +25,10 @@ export const PurchaseService = {
     initialize: async () => {
         try {
             if (isNativeAvailable && Purchases) {
+                if (!REVENUE_CAT_API_KEY) {
+                    console.warn('[Luxtra] RevenueCat API key missing; skipping Purchases.configure().');
+                    return;
+                }
                 Purchases.configure({ apiKey: REVENUE_CAT_API_KEY });
                 console.log('[Luxtra] RevenueCat initialized successfully');
             } else {

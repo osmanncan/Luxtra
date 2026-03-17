@@ -1,15 +1,47 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import 'react-native-url-polyfill/auto';
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-    auth: {
-        storage: AsyncStorage,
-        autoRefreshToken: true,
-        persistSession: true,
-        detectSessionInUrl: true,
-    },
-});
+let cachedClient: SupabaseClient | null = null;
+let cachedInitError: unknown | null = null;
+
+export function getSupabaseClient(): SupabaseClient | null {
+    if (cachedClient) return cachedClient;
+    if (cachedInitError) return null;
+
+    const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+
+    if (!supabaseUrl || !supabaseAnonKey) {
+        cachedInitError = new Error('SUPABASE_NOT_CONFIGURED');
+        console.warn(
+            '[Luxtra] Supabase is not configured (missing EXPO_PUBLIC_SUPABASE_URL/EXPO_PUBLIC_SUPABASE_ANON_KEY).'
+        );
+        return null;
+    }
+
+    try {
+        cachedClient = createClient(supabaseUrl, supabaseAnonKey, {
+            auth: {
+                storage: AsyncStorage,
+                autoRefreshToken: true,
+                persistSession: true,
+                detectSessionInUrl: true,
+            },
+        });
+        return cachedClient;
+    } catch (error) {
+        cachedInitError = error;
+        console.error('[Luxtra] Supabase client initialization failed:', error);
+        return null;
+    }
+}
+
+export function requireSupabaseClient(): SupabaseClient {
+    const client = getSupabaseClient();
+    if (!client) {
+        throw cachedInitError ?? new Error('SUPABASE_NOT_CONFIGURED');
+    }
+    return client;
+}
 

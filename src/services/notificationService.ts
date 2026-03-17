@@ -1,18 +1,38 @@
-import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-        shouldShowAlert: true,
-        shouldPlaySound: true,
-        shouldSetBadge: true,
-        shouldShowBanner: true,
-        shouldShowList: true,
-    }),
-});
+type NotificationsModule = typeof import('expo-notifications');
+
+const isExpoGo = Constants.executionEnvironment === 'storeClient';
+let notificationsModule: NotificationsModule | null | undefined;
+
+const getNotificationsModule = (): NotificationsModule | null => {
+    if (isExpoGo) return null;
+
+    if (notificationsModule === undefined) {
+        const Notifications = require('expo-notifications') as NotificationsModule;
+
+        Notifications.setNotificationHandler({
+            handleNotification: async () => ({
+                shouldShowAlert: true,
+                shouldPlaySound: true,
+                shouldSetBadge: true,
+                shouldShowBanner: true,
+                shouldShowList: true,
+            }),
+        });
+
+        notificationsModule = Notifications;
+    }
+
+    return notificationsModule;
+};
 
 export const NotificationService = {
     requestPermissions: async () => {
+        const Notifications = getNotificationsModule();
+        if (!Notifications) return false;
+
         const { status: existingStatus } = await Notifications.getPermissionsAsync();
         let finalStatus = existingStatus;
 
@@ -44,6 +64,9 @@ export const NotificationService = {
         triggerDate: Date,
         data: any = {}
     ) => {
+        const Notifications = getNotificationsModule();
+        if (!Notifications) return null;
+
         await NotificationService.cancelNotification(id);
 
         if (triggerDate.getTime() <= Date.now()) return null;
@@ -70,6 +93,9 @@ export const NotificationService = {
     },
 
     cancelNotification: async (identifier: string) => {
+        const Notifications = getNotificationsModule();
+        if (!Notifications) return;
+
         try {
             await Notifications.cancelScheduledNotificationAsync(identifier);
         } catch (error) {
@@ -78,6 +104,9 @@ export const NotificationService = {
     },
 
     cancelAll: async () => {
+        const Notifications = getNotificationsModule();
+        if (!Notifications) return;
+
         await Notifications.cancelAllScheduledNotificationsAsync();
     }
 };

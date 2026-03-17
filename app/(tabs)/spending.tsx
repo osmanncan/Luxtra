@@ -1,27 +1,27 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import {
-  AlertTriangle,
-  BarChart3,
-  CreditCard,
-  Plus,
-  Search
+    AlertTriangle,
+    BarChart3,
+    CreditCard,
+    Plus,
+    Search
 } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert,
-  Animated,
-  FlatList,
-  Platform,
-  RefreshControl,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Alert,
+    Animated,
+    FlatList,
+    Platform,
+    RefreshControl,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
-import ConfettiCannon from 'react-native-confetti-cannon';
+import { SafeConfettiCannon } from '../../src/components/ConfettiUtils';
 import { SpendingInsight } from '../../src/components/spending/SpendingInsight';
 import { SubscriptionItem } from '../../src/components/spending/SubscriptionItem';
 import { SummaryCard } from '../../src/components/spending/SummaryCard';
@@ -259,7 +259,7 @@ export default function SpendingScreen() {
             </View>
           }
         />
-        <ConfettiCannon
+        <SafeConfettiCannon
           ref={confettiRef}
           count={50}
           origin={{ x: -10, y: 0 }}
