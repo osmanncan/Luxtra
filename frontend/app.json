@@ -2,7 +2,7 @@
   "expo": {
     "name": "Luxtra",
     "slug": "Luxtra",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./design/assets/images/icon.png",
     "scheme": "luxtra",
@@ -21,7 +21,7 @@
     },
     "android": {
       "package": "com.luxtra.app",
-      "versionCode": 10,
+      "versionCode": 11,
       "adaptiveIcon": {
         "foregroundImage": "./design/assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
