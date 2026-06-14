@@ -256,8 +256,13 @@ export const useStore = create<AppState>()(
           return { success: false, error: 'Sunucu bağlantısı kurulamadı.' };
         }
         
+        // Dynamic redirect URL depending on development (Expo Go) or production (standalone)
+        const redirectUrl = __DEV__ 
+          ? 'exp://192.168.1.103:8081/--/login' 
+          : 'luxtra://login';
+
         const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-          redirectTo: 'luxtra://login'
+          redirectTo: redirectUrl
         });
         
         if (error) {
