@@ -8,7 +8,7 @@ import {useThemeColors} from '../src/store/theme';
 import {action,icon,panel,type} from '../src/store/design';
 
 const row={flexDirection:'row',alignItems:'center',gap:10} as const;
-const email='luxtraapp@gmail.com';
+const email='osmancann25@gmail.com';
 const open=(link:string)=>Linking.openURL(link).catch(()=>Alert.alert('Luxtra',email));
 
 export default function Policies(){

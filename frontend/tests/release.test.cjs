@@ -97,7 +97,7 @@ test('privacy and deletion drafts share the Android contact and link both langua
  assert.match(policy,/yaklaşık konum/);
  assert.match(policy,/approximate location/);
  for(const html of [policy,deletion]){
-  assert.match(html,/mailto:luxtraapp@gmail.com/);
+  assert.ok(html.includes('mailto:osmancann25@gmail.com'));
   assert.doesNotMatch(html,/Apple App Store|Google\/Apple/);
  }
  assert.equal(deletion.split('https://play.google.com/store/account/subscriptions').length,3);

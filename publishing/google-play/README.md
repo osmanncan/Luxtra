@@ -9,7 +9,7 @@ Bu klasör yerel inceleme içindir. Henüz mağazaya, EAS'e veya bir web sunucus
 - [Türkçe](tr-TR/) ve [İngilizce](en-US/) klasörlerinde başlık, kısa açıklama, tam açıklama ve yenilik metni bulunuyor. Uygulamadaki diğer altı dil için mağaza çevirileri hazırlanmadı.
 - [Simge](icon.png) mevcut logonun 512 × 512 PNG çıktısıdır. [Tanıtım görseli](feature.png) 1024 × 500 piksel ve Türkçedir. Mevcut uygulama simgesi ve açılış görseli korundu. Android simge arka planı açılıştaki koyu renkle eşleştirildi.
 - [Dört ekran taslağı](taslak/) özet, harcamalar, zaman çizelgesi ve Pro takvimini gösterir. Örnek verilerle masaüstünde oluşturulan bu taslaklarda Android sistem çubukları ve uygulama sekmeleri yoktur. Son yüklemede gerçek Android görüntüleri kullanılacak. Takvim için Pro erişimi gerektiği belirtilecek.
-- Destek adresi luxtraapp@gmail.com. Mağaza formunda reklam ve uygulama içi satın alma alanları işaretlenecek. Hedef yaş, içerik derecelendirmesi, finansal özellikler ve inceleme hesabı bilgileri işletme tarafından teyit edilecek. Luxtra ödeme kaydını işaretler, para transferi yapmaz.
+- Destek adresi osmancann25@gmail.com. Mağaza formunda reklam ve uygulama içi satın alma alanları işaretlenecek. Hedef yaş, içerik derecelendirmesi, finansal özellikler ve inceleme hesabı bilgileri işletme tarafından teyit edilecek. Luxtra ödeme kaydını işaretler, para transferi yapmaz.
 
 ## Derleme ve dahili test
 
