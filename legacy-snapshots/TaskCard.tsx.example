@@ -26,7 +26,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onToggle, compact }) =
   const p = PRIORITY_CONFIG[task.priority];
 
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
       onPress={() => onToggle(task.id)}
       activeOpacity={0.75}
       style={{ marginBottom: compact ? 10 : 14 }}
@@ -46,7 +46,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onToggle, compact }) =
         />
 
         {}
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           onPress={() => onToggle(task.id)}
           activeOpacity={0.6}
           style={[

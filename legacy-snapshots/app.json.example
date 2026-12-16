@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "8a1e9d5a-aea7-4835-bb06-41247dca265f"
+      }
+    },
+    "android": {
+      "package": "com.luxtra.app"
+    }
+  }
+}

@@ -1,9 +1,11 @@
-import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import {useReduceMotion} from '../hooks/useReduceMotion';
+import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Calendar, CreditCard, LayoutDashboard, Settings } from 'lucide-react-native';
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+    useWindowDimensions,
     Animated,
-    Platform,
+    Platform, Keyboard,
     StyleSheet,
     TouchableOpacity,
     View
@@ -11,7 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColors } from '../../src/store/theme';
 
-const TAB_ICONS: Record<string, any> = {
+const TAB_ICONS: Record<string, typeof LayoutDashboard> = {
     index: LayoutDashboard,
     timeline: Calendar,
     spending: CreditCard,
@@ -33,62 +35,33 @@ function AnimatedTabItem({
     onLongPress: () => void;
     colors: ReturnType<typeof useThemeColors>;
 }) {
-    const scaleAnim = useRef(new Animated.Value(isFocused ? 1 : 0)).current;
-    const translateYAnim = useRef(new Animated.Value(isFocused ? -2 : 0)).current;
-    const bgOpacity = useRef(new Animated.Value(isFocused ? 1 : 0)).current;
-
-    useEffect(() => {
-        Animated.parallel([
-            Animated.spring(scaleAnim, {
-                toValue: isFocused ? 1 : 0,
-                tension: 65,
-                friction: 8,
-                useNativeDriver: true,
-            }),
-            Animated.spring(translateYAnim, {
-                toValue: isFocused ? -3 : 0,
-                tension: 65,
-                friction: 8,
-                useNativeDriver: true,
-            }),
-            Animated.timing(bgOpacity, {
-                toValue: isFocused ? 1 : 0,
-                duration: 200,
-                useNativeDriver: true,
-            }),
-        ]).start();
-    }, [isFocused]);
+    const reduced=useReduceMotion();
+    const focus = useRef(new Animated.Value(isFocused?1:0)).current;
+    useEffect(()=>{
+        if(reduced){focus.setValue(isFocused?1:0);return;}
+        const motion=Animated.timing(focus,{toValue:isFocused?1:0,duration:160,useNativeDriver:true});
+        motion.start();
+        return ()=>motion.stop();
+    },[focus,isFocused,reduced]);
 
     const Icon = TAB_ICONS[route];
     const iconColor = isFocused ? colors.emerald : colors.dim;
 
-    const animatedScale = scaleAnim.interpolate({
-        inputRange: [0, 1],
-        outputRange: [1, 1.15],
-    });
-
     return (
         <TouchableOpacity
+            accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:isFocused}}
             onPress={onPress}
             onLongPress={onLongPress}
             style={s.tabItem}
             activeOpacity={0.7}
         >
-            <Animated.View
-                style={[
-                    s.tabContent,
-                    {
-                        transform: [{ translateY: translateYAnim }, { scale: animatedScale }],
-                    },
-                ]}
-            >
-                {}
+            <View style={s.tabContent}>
                 <Animated.View
                     style={[
                         s.tabBg,
                         {
                             backgroundColor: colors.emerald + '15',
-                            opacity: bgOpacity,
+                            opacity: focus,
                         },
                     ]}
                 />
@@ -97,50 +70,29 @@ function AnimatedTabItem({
                     <Icon size={22} color={iconColor} strokeWidth={isFocused ? 2.5 : 1.8} />
                 )}
 
-                {}
-                <Animated.View
-                    style={[
-                        s.activeDot,
-                        {
-                            backgroundColor: colors.emerald,
-                            opacity: scaleAnim,
-                            transform: [
-                                {
-                                    scale: scaleAnim.interpolate({
-                                        inputRange: [0, 1],
-                                        outputRange: [0, 1],
-                                    }),
-                                },
-                            ],
-                        },
-                    ]}
-                />
-
-                <Animated.Text
-                    style={[
-                        s.tabLabel,
-                        {
-                            color: isFocused ? colors.emerald : colors.dim,
-                            opacity: scaleAnim.interpolate({
-                                inputRange: [0, 1],
-                                outputRange: [0.7, 1],
-                            }),
-                        },
-                    ]}
-                    numberOfLines={1}
-                >
+                <Animated.View style={[s.activeDot,{backgroundColor:colors.emerald,opacity:focus}]}/>
+                <Animated.Text style={[s.tabLabel,{color:iconColor}]} adjustsFontSizeToFit numberOfLines={2}>
                     {label}
                 </Animated.Text>
-            </Animated.View>
+            </View>
         </TouchableOpacity>
     );
 }
 
-export default function AnimatedTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export default function AnimatedTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
     const colors = useThemeColors();
     const insets = useSafeAreaInsets();
     const bottomPad = Math.max(insets.bottom, Platform.OS === 'android' ? 8 : 0);
-    const barHeight = 58 + bottomPad;
+    const { fontScale } = useWindowDimensions();
+    const [typing,setTyping]=useState(false);
+    useEffect(()=>{
+        if(Platform.OS!=='android')return;
+        const show=Keyboard.addListener('keyboardDidShow',()=>setTyping(true));
+        const hide=Keyboard.addListener('keyboardDidHide',()=>setTyping(false));
+        return ()=>{show.remove();hide.remove()};
+    },[]);
+    if(typing)return null;
+    const barHeight=68+bottomPad+Math.max(0,fontScale-1)*32;
 
     return (
         <View style={[
@@ -148,7 +100,7 @@ export default function AnimatedTabBar({ state, descriptors, navigation }: Botto
             {
                 backgroundColor: colors.tabBarBg,
                 borderTopColor: colors.tabBarBorder,
-                height: barHeight,
+                minHeight: barHeight,
                 paddingBottom: bottomPad,
             }
         ]}>
@@ -163,19 +115,19 @@ export default function AnimatedTabBar({ state, descriptors, navigation }: Botto
                 const isFocused = state.index === index;
 
                 const onPress = () => {
-                    const event = navigation.emit({
+                    const event = emitter.emit({
                         type: 'tabPress',
                         target: route.key,
                         canPreventDefault: true,
                     });
 
                     if (!isFocused && !event.defaultPrevented) {
-                        navigation.navigate(route.name, route.params);
+                        navigateToTab(route.key);
                     }
                 };
 
                 const onLongPress = () => {
-                    navigation.emit({
+                    emitter.emit({
                         type: 'tabLongPress',
                         target: route.key,
                     });
@@ -215,14 +167,14 @@ const s = StyleSheet.create({
     tabContent: {
         alignItems: 'center',
         justifyContent: 'center',
-        position: 'relative',
+        position: 'relative', width:'100%',
     },
     tabBg: {
         position: 'absolute',
         width: 48,
-        height: 48,
+        height: 32,
         borderRadius: 14,
-        top: -13,
+        top: -5,
     },
     activeDot: {
         width: 4,
@@ -234,6 +186,6 @@ const s = StyleSheet.create({
     tabLabel: {
         fontSize: 10,
         fontWeight: '600',
-        letterSpacing: 0.3,
+        textAlign: 'center', paddingHorizontal: 2,
     },
 });

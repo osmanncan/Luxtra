@@ -1,97 +1,84 @@
-import { Clock, RefreshCw } from 'lucide-react-native';
-import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { ThemeColors } from '../../store/theme';
+import {useEffect,useRef} from 'react';
+import {Animated,ActivityIndicator,Text,TouchableOpacity,View} from 'react-native';
+import {CalendarCheck,Check,CheckCircle2,CreditCard,Repeat2} from 'lucide-react-native';
+import {useDeleteAction} from '../SwipeableRow';
+import {useReduceMotion} from '../../hooks/useReduceMotion';
+import {useThemeColors} from '../../store/theme';
+import {useStore} from '../../store/useStore';
+import {translations} from '../../store/translations';
+import {uiText} from '../../store/uiText';
+import {icon,space,type} from '../../store/design';
+import {civilDate,daysUntil} from '../../utils/dates';
+import {money} from '../../utils/overview';
+import type {AgendaItem} from '../../utils/agenda';
 
-interface TimelineItemProps {
-    item: any;
-    isTR: boolean;
-    currencySymbol: string;
-    labels: {
-        payment: string;
-        responsibility: string;
-        repeatsEvery: string;
-    };
-    onPress: () => void;
-    onComplete?: () => void;
-    colors: ThemeColors;
+export type Feedback={item:AgendaItem;pending:boolean;next?:string};
+
+function Receipt({feedback}:{feedback:Feedback}){
+  const c=useThemeColors(),lang=useStore(s=>s.language);
+  const reduced=useReduceMotion();
+  const opacity=useRef(new Animated.Value(reduced?1:0)).current;
+  useEffect(()=>{
+    if(reduced){opacity.setValue(1);return;}
+    const animation=Animated.timing(opacity,{toValue:1,duration:180,useNativeDriver:true});
+    animation.start();
+    return ()=>animation.stop();
+  },[reduced,opacity]);
+  const message=feedback.item.kind==='task'?uiText('Completed','Tamamlandı'):uiText('Payment recorded','Ödeme kaydedildi');
+  return <Animated.View accessible accessibilityLiveRegion="polite" style={{opacity,flexDirection:'row',gap:12,
+    padding:16,marginBottom:8,alignItems:'center',borderRadius:14,backgroundColor:c.emerald+'18'}}>
+    <CheckCircle2 {...icon} color={c.emerald}/>
+    <View style={{flex:1,gap:4}}>
+      <Text style={[type.button,{color:c.offWhite}]}>{feedback.item.title} · {message}</Text>
+      {!!feedback.next&&<Text style={[type.small,{color:c.emerald}]}>{uiText('Next date','Sonraki tarih')} · {civilDate(feedback.next).toLocaleDateString(lang,{day:'numeric',month:'long',year:'numeric'})}</Text>}
+    </View>
+  </Animated.View>;
 }
 
-export const TimelineItem = ({
-    item,
-    isTR,
-    currencySymbol,
-    labels,
-    onPress,
-    onComplete,
-    colors,
-}: TimelineItemProps) => {
-    const d = new Date(item.date);
-    const isPayment = item.kind === 'payment';
-    const icon = isPayment ? '💳' : '📌';
-    const label = isPayment ? labels.payment : labels.responsibility;
-
-    return (
-        <TouchableOpacity
-            style={[s.itemCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}
-            activeOpacity={0.7}
-            onPress={onPress}
-        >
-            <View style={[s.itemIconWrap, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-                <Text style={{ fontSize: 16 }}>{icon}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Text style={[s.itemTitle, { color: colors.offWhite }]}>{item.title}</Text>
-                    {item.isRecurring && (
-                        <View style={[s.recurBadge, { backgroundColor: colors.blue + '15' }]}>
-                            <RefreshCw size={9} color={colors.blue} />
-                        </View>
-                    )}
-                </View>
-                <View style={s.itemMetaRow}>
-                    <Clock size={11} color={colors.subtle} />
-                    <Text style={[s.itemMeta, { color: colors.subtle }]}>
-                        {d.toLocaleDateString(isTR ? 'tr-TR' : 'en-US', { month: 'short', day: 'numeric' })}
-                        {item.amount ? ` · ${currencySymbol}${item.amount.toFixed(2)}` : ''}
-                    </Text>
-                </View>
-                {item.isRecurring && item.recurringMonths && (
-                    <Text style={[s.recurText, { color: colors.dim }]}>
-                        {labels.repeatsEvery.replace('{months}', item.recurringMonths.toString())}
-                    </Text>
-                )}
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                {!isPayment && onComplete && (
-                    <TouchableOpacity
-                        style={[s.payBtn, { borderColor: colors.emerald }]}
-                        onPress={(e) => {
-                            e.stopPropagation();
-                            onComplete();
-                        }}
-                    >
-                        <Text style={{ fontSize: 14 }}>✓</Text>
-                    </TouchableOpacity>
-                )}
-                <View style={[s.kindPill, { backgroundColor: colors.sectionBg }]}>
-                    <Text style={[s.kindPillText, { color: colors.muted }]}>{label}</Text>
-                </View>
-            </View>
-        </TouchableOpacity>
-    );
-};
-
-const s = StyleSheet.create({
-    itemCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, padding: 16, borderWidth: 1, gap: 12 },
-    itemIconWrap: { width: 42, height: 42, borderRadius: 10, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
-    itemTitle: { fontSize: 16, fontWeight: '700' },
-    itemMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
-    itemMeta: { fontSize: 13, fontWeight: '600' },
-    recurBadge: { width: 18, height: 18, borderRadius: 9, justifyContent: 'center', alignItems: 'center' },
-    recurText: { fontSize: 10, fontWeight: '500', marginTop: 2 },
-    kindPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
-    kindPillText: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-    payBtn: { width: 32, height: 32, borderRadius: 8, justifyContent: 'center', alignItems: 'center', borderWidth: 1.5 },
-});
-
+export function TimelineItem({item,onPress,onComplete,feedback,historyTime}:{
+  item:AgendaItem;onPress?:()=>void;onComplete?:()=>void;feedback?:Feedback;historyTime?:string;
+}){
+  const deletion=useDeleteAction();
+  const c=useThemeColors(),lang=useStore(s=>s.language);
+  const t=translations[lang].timeline;
+  if(feedback&&!feedback.pending)return <Receipt feedback={feedback}/>;
+  const payment=item.kind==='payment';
+  const Glyph=payment?CreditCard:CalendarCheck;
+  const accent=payment?c.emerald:c.blue;
+  const overdue=!item.done&&!item.forecast&&daysUntil(item.date)<0;
+  const due=civilDate(item.date).toLocaleDateString(lang,{day:'numeric',month:'short',year:'numeric'});
+  const dateLabel=overdue?translations[lang].home.overdue+' · '+due:due;
+  const kind=payment?t.payment:uiText('Task','Görev');
+  const done=payment?uiText('Paid','Ödendi'):uiText('Completed','Tamamlandı');
+  const caption=historyTime?done+' · '+historyTime:kind;
+  const amount=payment && item.currency && item.amount!==undefined?money(item.amount,item.currency,lang):null;
+  const content=<>
+    <View style={{backgroundColor:accent+'18',borderRadius:13,width:40,height:40,justifyContent:'center',alignItems:'center'}}>
+      <Glyph {...icon} color={accent}/>
+    </View>
+    <View style={{flex:1,gap:5}}>
+      <View style={{flexDirection:'row',alignItems:'center',gap:5,flexWrap:'wrap'}}>
+        <Text style={[type.small,{color:accent}]}>{caption}</Text>
+        {item.done&&!historyTime&&<Text style={[type.small,{color:c.muted}]}>✓ {done}</Text>}
+        {item.forecast&&<Text style={[type.small,{color:c.amber}]}>· {uiText('Forecast','Tahmin')}</Text>}
+      </View>
+      <Text style={[type.value,{color:c.offWhite}]}>{item.title}</Text>
+      <View style={{flexDirection:'row',alignItems:'center',gap:5,flexWrap:'wrap'}}>
+        <Text style={[type.small,type.numeric,{color:overdue?c.red:c.muted}]}>{historyTime?uiText('Due date','Vade tarihi')+' · ':''}{dateLabel}</Text>
+        {!!item.recurringMonths&&<><Repeat2 size={13} color={c.muted}/><Text style={[type.small,{color:c.muted}]}>{t.repeatsEvery.replace('{months}',String(item.recurringMonths))}</Text></>}
+      </View>
+    </View>
+    {!!amount&&<Text style={[type.value,{color:c.offWhite,maxWidth:'42%',textAlign:'right'}]}>{amount}</Text>}
+  </>;
+  const row={flex:1,flexDirection:'row',alignItems:'center',gap:space.sm,paddingVertical:space.md} as const;
+  return <View style={{flexDirection:'row',alignItems:'center',paddingStart:space.md,paddingEnd:onComplete?6:12,
+    borderRadius:14,backgroundColor:c.card,borderColor:c.cardBorder,borderWidth:1}}>
+    {onPress?<TouchableOpacity accessibilityRole="button" {...deletion} accessibilityLabel={[kind,item.title,dateLabel,amount,item.forecast?uiText('Forecast','Tahmin'):'',item.done?done:'',item.recurringMonths?t.repeatsEvery.replace('{months}',String(item.recurringMonths)):''].filter(Boolean).join(', ')} style={row} onPress={onPress} disabled={feedback?.pending}>{content}</TouchableOpacity>:
+      <View style={row} accessible>{content}</View>}
+    {!!onComplete&&<TouchableOpacity accessibilityRole="button" disabled={feedback?.pending}
+      accessibilityLabel={(payment?uiText('Mark as Paid','Ödendi Olarak İşaretle'):uiText('Complete task','Görevi tamamla'))+' · '+item.title}
+      onPress={onComplete} style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}>
+      {feedback?.pending?<ActivityIndicator color={accent}/>:<View style={{borderRadius:16,padding:6,backgroundColor:accent+'18'}}><Check {...icon} color={accent}/></View>}
+    </TouchableOpacity>}
+  </View>;
+}

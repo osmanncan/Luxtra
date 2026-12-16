@@ -1,191 +1,79 @@
-import React from 'react';
-import { Alert, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {useState} from 'react';
+import {Keyboard,Modal,ScrollView,Text,TouchableOpacity,useWindowDimensions,View} from 'react-native';
+import {CalendarDays,ChevronLeft,ChevronRight} from 'lucide-react-native';
+import {useStore} from '../../store/useStore';
+import {useThemeColors} from '../../store/theme';
+import {action,icon,panel,type} from '../../store/design';
+import {uiText} from '../../store/uiText';
+import {translations} from '../../store/translations';
+import {dayKey,parseDateInput} from '../../utils/dates';
 
-interface CustomDatePickerModalProps {
-    visible: boolean;
-    onClose: () => void;
-    onConfirm: (date: Date) => void;
-    isTR: boolean;
-    colors: {
-        card: string;
-        cardBorder: string;
-        base: string;
-        offWhite: string;
-        subtle: string;
-        dim: string;
-        emerald: string;
-    };
-    state: {
-        day: string;
-        month: string;
-        year: string;
-    };
-    setState: {
-        setDay: (v: string) => void;
-        setMonth: (v: string) => void;
-        setYear: (v: string) => void;
-    };
+type Props={label:string; value:string; onChange:(key:string)=>void; min?:string; max?:string};
+
+export function DateField(props:Props){
+  const {label,value}=props;
+  const [open,setOpen]=useState(false);
+  const c=useThemeColors(),lang=useStore(s=>s.language);
+  return <View style={{marginBottom:18,gap:7}}>
+    <Text style={[type.button,{color:c.muted}]}>{label}</Text>
+    <TouchableOpacity accessibilityRole="button" onPress={()=>{Keyboard.dismiss();setOpen(true)}}
+      style={[action(c,'secondary').surface,{justifyContent:'flex-start',minHeight:54}]}>
+      <CalendarDays {...icon} color={c.emerald}/>
+      <Text style={[type.value,{color:c.offWhite,flex:1}]}>{value?parseDateInput(value).toLocaleDateString(lang,{day:'numeric',month:'long',year:'numeric',weekday:'short'}):uiText('Pick date','Tarih seç')}</Text>
+      <ChevronRight {...icon} color={c.muted}/>
+    </TouchableOpacity>
+    {open&&<CustomDatePickerModal {...props} close={()=>setOpen(false)}/>}
+  </View>;
 }
 
-export const CustomDatePickerModal = ({
-    visible,
-    onClose,
-    onConfirm,
-    isTR,
-    colors,
-    state,
-    setState
-}: CustomDatePickerModalProps) => {
-
-    const handleConfirm = () => {
-        const d = parseInt(state.day);
-        const m = parseInt(state.month) - 1;
-        const y = parseInt(state.year);
-        if (isNaN(d) || isNaN(m) || isNaN(y)) {
-            Alert.alert(isTR ? 'Geçersiz Tarih' : 'Invalid Date', isTR ? 'Lütfen tüm alanları doldur.' : 'Please fill all fields.');
-            return;
-        }
-        const date = new Date(y, m, d);
-        if (isNaN(date.getTime())) {
-            Alert.alert(isTR ? 'Geçersiz Tarih' : 'Invalid Date', isTR ? 'Lütfen geçerli bir tarih gir.' : 'Please enter a valid date.');
-            return;
-        }
-        onConfirm(date);
-    };
-
-    return (
-        <Modal visible={visible} transparent animationType="slide">
-            <View style={s.modalOverlay}>
-                <View style={[s.modalCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-                    <Text style={[s.modalTitle, { color: colors.offWhite }]}>
-                        {isTR ? 'Özel Hatırlatma Tarihi' : 'Custom Reminder Date'}
-                    </Text>
-                    <Text style={[s.modalSub, { color: colors.subtle }]}>
-                        {isTR ? 'Hatırlatma için bir tarih seç' : 'Pick a date for the reminder'}
-                    </Text>
-
-                    <View style={s.dateRow}>
-                        <View style={{ flex: 1 }}>
-                            <Text style={[s.dateLabel, { color: colors.subtle }]}>{isTR ? 'GÜN' : 'DAY'}</Text>
-                            <TextInput
-                                style={[s.dateInput, { backgroundColor: colors.base, borderColor: colors.cardBorder, color: colors.offWhite }]}
-                                placeholder="15"
-                                placeholderTextColor={colors.dim}
-                                keyboardType="number-pad"
-                                maxLength={2}
-                                value={state.day}
-                                onChangeText={setState.setDay}
-                            />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                            <Text style={[s.dateLabel, { color: colors.subtle }]}>{isTR ? 'AY' : 'MONTH'}</Text>
-                            <TextInput
-                                style={[s.dateInput, { backgroundColor: colors.base, borderColor: colors.cardBorder, color: colors.offWhite }]}
-                                placeholder="06"
-                                placeholderTextColor={colors.dim}
-                                keyboardType="number-pad"
-                                maxLength={2}
-                                value={state.month}
-                                onChangeText={setState.setMonth}
-                            />
-                        </View>
-                        <View style={{ flex: 1.2 }}>
-                            <Text style={[s.dateLabel, { color: colors.subtle }]}>{isTR ? 'YIL' : 'YEAR'}</Text>
-                            <TextInput
-                                style={[s.dateInput, { backgroundColor: colors.base, borderColor: colors.cardBorder, color: colors.offWhite }]}
-                                placeholder="2026"
-                                placeholderTextColor={colors.dim}
-                                keyboardType="number-pad"
-                                maxLength={4}
-                                value={state.year}
-                                onChangeText={setState.setYear}
-                            />
-                        </View>
-                    </View>
-
-                    <View style={s.modalBtns}>
-                        <TouchableOpacity
-                            style={[s.modalCancelBtn, { borderColor: colors.cardBorder }]}
-                            onPress={onClose}
-                        >
-                            <Text style={[{ fontSize: 15, fontWeight: '600', color: colors.subtle }]}>
-                                {isTR ? 'İptal' : 'Cancel'}
-                            </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            style={[s.modalConfirmBtn, { backgroundColor: colors.emerald }]}
-                            onPress={handleConfirm}
-                        >
-                            <Text style={[{ fontSize: 15, fontWeight: '700', color: '#0F1419' }]}>
-                                {isTR ? 'Tamam' : 'Confirm'}
-                            </Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </View>
-        </Modal>
-    );
-};
-
-const s = StyleSheet.create({
-    modalOverlay: {
-        flex: 1,
-        backgroundColor: '#00000080',
-        justifyContent: 'flex-end',
-    },
-    modalCard: {
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        borderWidth: 1,
-        padding: 24,
-        paddingBottom: Platform.OS === 'ios' ? 40 : 24,
-    },
-    modalTitle: {
-        fontSize: 18,
-        fontWeight: '700',
-        marginBottom: 4,
-    },
-    modalSub: {
-        fontSize: 13,
-        fontWeight: '500',
-        marginBottom: 24,
-    },
-    dateRow: {
-        flexDirection: 'row',
-        gap: 12,
-        marginBottom: 24,
-    },
-    dateLabel: {
-        fontSize: 10,
-        fontWeight: '700',
-        letterSpacing: 1,
-        marginBottom: 8,
-    },
-    dateInput: {
-        borderWidth: 1,
-        borderRadius: 12,
-        paddingHorizontal: 14,
-        paddingVertical: 14,
-        fontSize: 18,
-        fontWeight: '700',
-        textAlign: 'center',
-    },
-    modalBtns: {
-        flexDirection: 'row',
-        gap: 12,
-    },
-    modalCancelBtn: {
-        flex: 1,
-        paddingVertical: 16,
-        borderRadius: 14,
-        borderWidth: 1,
-        alignItems: 'center',
-    },
-    modalConfirmBtn: {
-        flex: 1,
-        paddingVertical: 16,
-        borderRadius: 14,
-        alignItems: 'center',
-    },
-});
-
+function CustomDatePickerModal({label,value,onChange,min,max,close}:Props & {close:()=>void}){
+  const c=useThemeColors(),lang=useStore(s=>s.language);
+  const today=dayKey();
+  const {width,fontScale}=useWindowDimensions();
+  const [cursor,move]=useState(()=>parseDateInput(value||min||today));
+  const y=cursor.getFullYear(),m=cursor.getMonth();
+  const offset=(new Date(y,m,1).getDay()+6)%7;
+  const days=new Date(y,m+1,0).getDate();
+  const valid=(key:string)=>(!min||min<=key)&&(!max||key<=max);
+  const select=(key:string)=>{onChange(key);close()};
+  const step=(amount:number)=>{
+    const next=new Date(y,m+amount,1);
+    if(next.getFullYear()>=1000&&next.getFullYear()<=9999)move(next);
+  };
+  const row={flexDirection:'row',alignItems:'center',justifyContent:'space-between'} as const;
+  return <Modal transparent visible animationType="fade" onRequestClose={close}>
+    <View style={{flex:1,backgroundColor:'#0009',justifyContent:'center',paddingHorizontal:12,paddingVertical:36}}>
+      <ScrollView style={{flexGrow:0,width:'100%',maxWidth:440,alignSelf:'center'}} contentContainerStyle={[panel(c),{padding:12,gap:8}]}>
+        <Text accessibilityRole="header" style={[type.heading,{color:c.offWhite,padding:6}]}>{label}</Text>
+        <View style={row}>
+          <TouchableOpacity accessibilityRole="button" onPress={()=>step(-12)} style={{padding:12}}><Text style={[type.button,{color:c.muted}]}>‹ {y-1}</Text></TouchableOpacity>
+          <Text style={[type.value,{color:c.emerald}]}>{y}</Text>
+          <TouchableOpacity accessibilityRole="button" onPress={()=>step(12)} style={{padding:12}}><Text style={[type.button,{color:c.muted}]}>{y+1} ›</Text></TouchableOpacity>
+        </View>
+        <View style={row}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={uiText('Previous month','Önceki ay')} onPress={()=>step(-1)} style={{padding:12}}><ChevronLeft {...icon} color={c.offWhite}/></TouchableOpacity>
+          <Text style={[type.heading,{color:c.offWhite,flexShrink:1}]}>{cursor.toLocaleDateString(lang,{month:'long'})}</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={uiText('Next month','Sonraki ay')} onPress={()=>step(1)} style={{padding:12}}><ChevronRight {...icon} color={c.offWhite}/></TouchableOpacity>
+        </View>
+        <View style={{flexDirection:'row',flexWrap:'wrap'}}>
+          {Array.from({length:7},(_,i)=><Text key={'h'+i} style={[type.small,{width:'14.28%',textAlign:'center',color:c.muted,paddingVertical:8}]}>{new Date(2026,9,12+i).toLocaleDateString(lang,{weekday:width/fontScale<370?'narrow':'short'})}</Text>)}
+          {Array.from({length:offset+days},(_,i)=>{
+            const day=i-offset+1;
+            if(day<1)return <View key={i} style={{width:'14.28%'}}/>;
+            const date=new Date(y,m,day),key=dayKey(date),chosen=key===value,disabled=!valid(key);
+            return <TouchableOpacity key={key} accessibilityRole="button" accessibilityLabel={date.toLocaleDateString(lang,{dateStyle:'full'})}
+              accessibilityState={{selected:chosen,disabled}} onPress={()=>select(key)} disabled={disabled}
+              style={{width:'14.28%',minHeight:44,alignItems:'center',justifyContent:'center',borderRadius:14,borderWidth:1,
+                borderColor:key===today?c.emerald:'transparent',backgroundColor:chosen?c.emerald:'transparent',opacity:disabled?0.35:1}}>
+              <Text style={[type.body,{color:chosen?action(c,'primary').ink:c.offWhite}]}>{day}</Text>
+            </TouchableOpacity>;
+          })}
+        </View>
+        <View style={row}>
+          <TouchableOpacity accessibilityRole="button" onPress={close} style={{padding:14}}><Text style={[type.button,{color:c.muted}]}>{uiText('Cancel','İptal')}</Text></TouchableOpacity>
+          {valid(today)&&<TouchableOpacity accessibilityRole="button" onPress={()=>select(today)} style={{padding:14}}><Text style={[type.button,{color:c.emerald}]}>{translations[lang].home.today}</Text></TouchableOpacity>}
+        </View>
+      </ScrollView>
+    </View>
+  </Modal>;
+}

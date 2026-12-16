@@ -1,14 +1,16 @@
+import {AdVisibility} from './AdVisibility';
+import {useShallow} from 'zustand/react/shallow';
+import {StatusPage} from './shared/StatusPage';
+import { uiText } from '../store/uiText';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { Lock, ScanFace } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-    AppState,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View
+    Modal, AppState,
 } from 'react-native';
-import { useThemeColors } from '../store/theme';
+
+import {useRouter} from 'expo-router';
+import {NotificationService} from '../services/notificationService';
 import { useStore } from '../store/useStore';
 
 interface BiometricAuthProps {
@@ -16,133 +18,88 @@ interface BiometricAuthProps {
 }
 
 export default function BiometricAuth({ children }: BiometricAuthProps) {
-    const { isBiometricEnabled, language } = useStore();
-    const c = useThemeColors();
-    const appState = useRef(AppState.currentState);
-    const [isLocked, setIsLocked] = useState(false);
-    const [hasHardware, setHasHardware] = useState(false);
+    const isBiometricEnabled=useStore(state=>state.isBiometricEnabled);
+    const [phase,setPhase]=useState<'idle'|'checking'|'retry'>('idle');
+    const router=useRouter();
+    const {ownerId,tasks,subscriptions,recoveryMode}=useStore(useShallow(state=>({
+    ownerId:state.ownerId,
+    tasks:state.tasks,
+    subscriptions:state.subscriptions,
+    recoveryMode:state.recoveryMode,
+  })));
+    const [pending,setPending]=useState<Record<string,unknown>|null>(null);
+    const [hidden,setHidden]=useState(AppState.currentState==='background');
+    const wasBackground=useRef(AppState.currentState==='background');
+    const revision=useRef(0);
+    const [unlocked,setUnlocked]=useState<{owner:string|null}|null>(null);
+    const isLocked=isBiometricEnabled && unlocked?.owner!==ownerId;
+    const authenticating = useRef(false);
     useEffect(() => {
-        checkHardware();
-        if (isBiometricEnabled) {
-            setIsLocked(true);
-            authenticate();
-        }
-    }, []);
+        setUnlocked(null);
+        wasBackground.current=AppState.currentState==='background';
+        setHidden(isBiometricEnabled && wasBackground.current);
+        if(isBiometricEnabled && !wasBackground.current)void authenticate();
+        return ()=>{revision.current++};
+    }, [isBiometricEnabled,ownerId]);
     useEffect(() => {
         const subscription = AppState.addEventListener('change', nextAppState => {
-            if (
-                appState.current.match(/inactive|background/) &&
-                nextAppState === 'active' &&
-                isBiometricEnabled
-            ) {
-                setIsLocked(true);
-                authenticate();
+            if(!isBiometricEnabled) return;
+            setHidden(nextAppState!=='active');
+            if(nextAppState==='background'){
+              wasBackground.current=true;
+              revision.current++;
+              setUnlocked(null);
             }
-            appState.current = nextAppState;
+            if(nextAppState==='active' && wasBackground.current){
+              wasBackground.current=false;
+              void authenticate();
+            }
         });
 
         return () => {
             subscription.remove();
         };
-    }, [isBiometricEnabled]);
+    }, [isBiometricEnabled,ownerId]);
 
-    const checkHardware = async () => {
-        const compatible = await LocalAuthentication.hasHardwareAsync();
-        setHasHardware(compatible);
-    };
 
     const authenticate = async () => {
+        if (authenticating.current) return;
+        const request=revision.current;
+        authenticating.current = true;
+        setPhase('checking');
         try {
             const result = await LocalAuthentication.authenticateAsync({
-                promptMessage: language === 'tr' ? 'Luxtra Kilidini Aç' : 'Unlock Luxtra',
-                fallbackLabel: language === 'tr' ? 'Şifre Gir' : 'Enter Passcode',
+                promptMessage: uiText("Unlock Luxtra", "Luxtra Kilidini Aç"),
+                fallbackLabel: uiText("Enter Passcode", "Şifre Gir"),
                 disableDeviceFallback: false,
-                cancelLabel: language === 'tr' ? 'İptal' : 'Cancel',
+                cancelLabel: uiText("Cancel", "İptal"),
             });
 
-            if (result.success) {
-                setIsLocked(false);
-            }
-        } catch (error) {
-            console.log('Auth error', error);
-        }
+            if (result.success && request===revision.current && !wasBackground.current &&
+                useStore.getState().ownerId===ownerId) {
+                setUnlocked({owner:ownerId});
+                setPhase('idle');
+            } else setPhase('retry');
+        } catch {
+            setPhase('retry');
+        } finally { authenticating.current = false; }
     };
 
-    if (!isLocked) {
-        return <>{children}</>;
-    }
-    return (
-        <View style={[s.container, { backgroundColor: c.base }]}>
-            <View style={s.iconContainer}>
-                <View style={[s.iconCircle, { backgroundColor: c.emerald + '20' }]}>
-                    <Lock size={48} color={c.emerald} />
-                </View>
-            </View>
-
-            <Text style={[s.title, { color: c.offWhite }]}>
-                {language === 'tr' ? 'Luxtra Kilitli' : 'Luxtra Locked'}
-            </Text>
-
-            <Text style={[s.subtitle, { color: c.subtle }]}>
-                {language === 'tr'
-                    ? 'Devam etmek için kimliğini doğrula.'
-                    : 'Authenticate to continue.'}
-            </Text>
-
-            <TouchableOpacity
-                style={[s.authBtn, { backgroundColor: c.emerald }]}
-                onPress={authenticate}
-                activeOpacity={0.8}
-            >
-                <ScanFace size={24} color="#0F1419" />
-                <Text style={s.authBtnText}>
-                    {language === 'tr' ? 'Kilidi Aç' : 'Unlock'}
-                </Text>
-            </TouchableOpacity>
-        </View>
-    );
+    useEffect(()=>NotificationService.listen(setPending),[]);
+    useEffect(()=>{
+      if (!pending || isLocked || hidden || recoveryMode) return;
+      if (!ownerId || pending.owner!==ownerId || typeof pending.id!=='string') {setPending(null);return;}
+      if (pending.type==='subscription' && subscriptions.some(s=>s.id===pending.id))
+        router.push({pathname:'/subscription/[id]',params:{id:pending.id}});
+      else if (pending.type==='responsibility' && tasks.some(t=>t.id===pending.id && !t.isCompleted))
+        router.push({pathname:'/add-responsibility',params:{id:pending.id}});
+      else return;
+      setPending(null);
+    },[pending,isLocked,hidden,ownerId,recoveryMode,tasks,subscriptions]);
+    return <><AdVisibility.Provider value={!isLocked&&!hidden}>{children}</AdVisibility.Provider><Modal visible={isBiometricEnabled && (isLocked || hidden)} animationType="none" onRequestClose={()=>{}}>
+        <StatusPage glyph={Lock} title={uiText('Luxtra Locked','Luxtra Kilitli')}
+          message={phase==='retry'?uiText('Try unlocking again.','Kilidi açmak için tekrar dene.'):uiText('Authenticate to continue.','Devam etmek için kimliğini doğrula.')}
+          busy={phase==='checking'} button={{glyph:ScanFace,press:authenticate,
+            label:phase==='checking'?uiText('Verifying…','Doğrulanıyor…'):uiText('Unlock','Kilidi Aç')}}/>
+    </Modal></>;
 }
-
-const s = StyleSheet.create({
-    container: {
-        ...StyleSheet.absoluteFillObject,
-        justifyContent: 'center',
-        alignItems: 'center',
-        zIndex: 9999,
-    },
-    iconContainer: {
-        marginBottom: 24,
-    },
-    iconCircle: {
-        width: 96,
-        height: 96,
-        borderRadius: 48,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: '800',
-        marginBottom: 8,
-    },
-    subtitle: {
-        fontSize: 16,
-        fontWeight: '500',
-        marginBottom: 40,
-        textAlign: 'center',
-    },
-    authBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        paddingHorizontal: 32,
-        paddingVertical: 16,
-        borderRadius: 16,
-    },
-    authBtnText: {
-        fontSize: 18,
-        fontWeight: '700',
-        color: '#0F1419',
-    },
-});
-

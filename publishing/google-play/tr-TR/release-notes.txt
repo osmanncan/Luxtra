@@ -1,0 +1,1 @@
+Yeni ana ekranda yaklaşan ödemelerini ve bütçeni birlikte gör. Zaman çizelgesinde görevlerini ara. Pro ile geçmişini de içeren PDF ve CSV raporları oluştur.

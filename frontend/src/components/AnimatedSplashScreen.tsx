@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import {useReduceMotion} from '../hooks/useReduceMotion';
+import { uiText } from '../store/uiText';
+import { useEffect, useRef } from 'react';
 import { Animated, Dimensions, Image, StyleSheet, Text, View } from 'react-native';
-import { useStore } from '../store/useStore';
 
 const { width } = Dimensions.get('window');
 
@@ -10,32 +11,22 @@ interface Props {
 
 export default function AnimatedSplashScreen({ onFinish }: Props) {
     const fadeAnim = useRef(new Animated.Value(1)).current;
-    const pulseAnim = useRef(new Animated.Value(1)).current;
-    const { language } = useStore();
-    const isTR = language === 'tr';
+    const reduced=useReduceMotion();
 
     useEffect(() => {
-        // Start glowing animation
-        Animated.loop(
-            Animated.sequence([
-                Animated.timing(pulseAnim, { toValue: 1.15, duration: 800, useNativeDriver: true }),
-                Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
-            ])
-        ).start();
-
-        // After 2.5 seconds, fade entire screen out
+        if(reduced){onFinish();return;}
         const timeout = setTimeout(() => {
             Animated.timing(fadeAnim, {
                 toValue: 0,
-                duration: 500,
+                duration: 280,
                 useNativeDriver: true,
-            }).start(() => {
-                onFinish();
+            }).start(({finished}) => {
+                if(finished) onFinish();
             });
-        }, 2500);
+        }, 180);
 
-        return () => clearTimeout(timeout);
-    }, [fadeAnim, pulseAnim, onFinish]);
+        return () => {clearTimeout(timeout);fadeAnim.stopAnimation()};
+    }, [fadeAnim, onFinish,reduced]);
 
     return (
         <Animated.View style={[s.root, { opacity: fadeAnim }]}>
@@ -50,11 +41,11 @@ export default function AnimatedSplashScreen({ onFinish }: Props) {
                         source={require('../../design/assets/images/icon.png')}
                         style={s.imageResized}
                     />
-                    <Animated.View style={[s.logoGlow, { transform: [{ scale: pulseAnim }] }]} />
+                    <View style={s.logoGlow} />
                 </View>
                 <Text style={s.brand}>Luxtra</Text>
                 <Text style={s.brandSub}>
-                    {isTR ? 'Sadece sana özel asistanın.' : 'Your private life assistant.'}
+                    {uiText("Your private life assistant.", "Sadece sana özel asistanın.")}
                 </Text>
             </View>
         </Animated.View>
@@ -63,7 +54,7 @@ export default function AnimatedSplashScreen({ onFinish }: Props) {
 
 const s = StyleSheet.create({
     root: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         backgroundColor: '#030712',
         justifyContent: 'center',
         alignItems: 'center',

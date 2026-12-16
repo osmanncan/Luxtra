@@ -2,18 +2,14 @@
   "expo": {
     "name": "Luxtra",
     "slug": "Luxtra",
+    "owner": "ossmancan",
     "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./design/assets/images/icon.png",
     "scheme": "luxtra",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./design/assets/images/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#030712"
-    },
     "ios": {
+      "bundleIdentifier": "com.luxtra.app",
       "supportsTablet": true,
       "infoPlist": {
         "NSFaceIDUsageDescription": "Luxtra needs FaceID to secure your financial data."
@@ -24,14 +20,24 @@
       "versionCode": 11,
       "adaptiveIcon": {
         "foregroundImage": "./design/assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#030712"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
+      "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "com.android.vending.BILLING",
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT"
+      ],
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "plugins": [
@@ -44,18 +50,24 @@
         }
       ],
       [
-        "react-native-google-mobile-ads",
+        "./withAndroidAds.js",
         {
-          "androidAppId": "ca-app-pub-9012359046048383~7148147955",
-          "iosAppId": "ca-app-pub-3940256099942544~1458002511"
+          "androidAppId": "ca-app-pub-9012359046048383~7148147955"
         }
       ],
+      "expo-secure-store",
+      "expo-font",
+      "expo-sharing",
       [
-        "expo-tracking-transparency",
+        "expo-splash-screen",
         {
-          "userTrackingPermission": "This identifier will be used to deliver personalized ads to you."
+          "image": "./design/assets/images/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#030712"
         }
-      ]
+      ],
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
@@ -63,7 +75,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "4ea4c4e1-a84a-4fb0-a168-b2b1e11bc40a"
+        "projectId": "35d6dbd9-46d6-4124-ac1f-dee430d7c6cc"
       }
     }
   }

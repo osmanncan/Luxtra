@@ -130,7 +130,6 @@ export const de = {
     },
     ai: {
         title: 'KI-Assistent',
-        subtitle: 'Unterstützt von Gemini KI',
         askAnything: 'Frage mich alles über deine Finanzen...',
         placeholder: 'Z.B. Wie kann ich Geld sparen?',
         analyzing: 'Analyse deiner Daten...',

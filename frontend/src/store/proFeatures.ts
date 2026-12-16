@@ -1,6 +1,7 @@
 export const FREE_LIMITS = {
     maxSubscriptions: 10,
     maxResponsibilities: 10,
+    monthlyQuestions: 3,
 };
 
 export const PRO_FEATURES = {
@@ -18,7 +19,7 @@ export type ProFeature = typeof PRO_FEATURES[keyof typeof PRO_FEATURES];
 export function isFeatureLocked(feature: ProFeature, isPro: boolean): boolean {
     if (isPro) return false;
     
-    if (feature === 'biometric_lock' || feature === 'budget_tracking' || feature === 'custom_categories') return false;
+    if (feature === 'ai_insights' || feature === 'biometric_lock' || feature === 'budget_tracking' || feature === 'custom_categories') return false;
     return true;
 }
 
@@ -44,12 +45,12 @@ export const FEATURE_COMPARISON = {
             features: [
                 { text: `Up to ${FREE_LIMITS.maxSubscriptions} subscriptions`, included: true },
                 { text: `Up to ${FREE_LIMITS.maxResponsibilities} responsibilities`, included: true },
-                { text: 'Basic reminders', included: true },
+                { text: 'Reminders', included: true },
                 { text: 'AI Insights (3/month)', included: true },
-                { text: 'Advanced Reports & Charts', included: false },
+                { text: 'Activity history', included: true },
                 { text: 'Export Data (CSV/PDF)', included: false },
                 { text: 'Advanced Filtering', included: false },
-                { text: 'Unlimited Everything', included: false },
+                { text: 'Recurring tasks', included: false },
             ],
         },
         pro: {
@@ -57,12 +58,12 @@ export const FEATURE_COMPARISON = {
             features: [
                 { text: 'Unlimited subscriptions', included: true },
                 { text: 'Unlimited responsibilities', included: true },
-                { text: 'Advanced Smart Reminders', included: true },
+                { text: 'Recurring tasks', included: true },
                 { text: 'Unlimited AI Assistant', included: true },
-                { text: 'Detailed Reports & Charts', included: true },
+                { text: 'Activity history', included: true },
                 { text: 'Export Data (CSV/PDF)', included: true },
                 { text: 'Advanced Filter & Calendar', included: true },
-                { text: 'Unlock Everything Forever', included: true },
+                { text: 'Access All Pro Features', included: true },
             ],
         },
     },
@@ -72,12 +73,12 @@ export const FEATURE_COMPARISON = {
             features: [
                 { text: `${FREE_LIMITS.maxSubscriptions} abonelik limiti`, included: true },
                 { text: `${FREE_LIMITS.maxResponsibilities} sorumluluk limiti`, included: true },
-                { text: 'Temel hatırlatıcılar', included: true },
+                { text: 'Hatırlatıcılar', included: true },
                 { text: 'AI Analiz (Ayda 3 Soru)', included: true },
-                { text: 'Detaylı Analiz & Grafikler', included: false },
-                { text: 'Veri Dışa Aktarma (PDF)', included: false },
+                { text: 'İşlem geçmişi', included: true },
+                { text: 'Veri Dışa Aktarma (CSV/PDF)', included: false },
                 { text: 'Gelişmiş Filtreleme', included: false },
-                { text: 'Sınırsız Her Şey', included: false },
+                { text: 'Tekrarlayan görevler', included: false },
             ],
         },
         pro: {
@@ -85,10 +86,10 @@ export const FEATURE_COMPARISON = {
             features: [
                 { text: 'Sınırsız abonelik takibi', included: true },
                 { text: 'Sınırsız sorumluluk takibi', included: true },
-                { text: 'Akıllı Bildirimler', included: true },
+                { text: 'Tekrarlayan görevler', included: true },
                 { text: 'Sınırsız AI Finans Asistanı', included: true },
-                { text: 'Gelişmiş Analiz Paneli', included: true },
-                { text: 'PDF Rapor Dışa Aktar', included: true },
+                { text: 'İşlem geçmişi', included: true },
+                { text: 'CSV/PDF Rapor Dışa Aktar', included: true },
                 { text: 'Gelişmiş Filtre & Takvim', included: true },
                 { text: 'Her Şeyi Sınırsız Kullan', included: true },
             ],

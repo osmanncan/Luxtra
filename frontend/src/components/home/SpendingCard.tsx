@@ -1,166 +1,44 @@
-import { ChevronRight } from 'lucide-react-native';
-import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { ThemeColors } from '../../store/theme';
-import { SUB_CATEGORIES } from '../../store/useStore';
+import {ChevronRight,Wallet} from 'lucide-react-native';
+import {StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import {icon,panel,space,type} from '../../store/design';
+import {useThemeColors} from '../../store/theme';
+import {translations} from '../../store/translations';
+import {uiText} from '../../store/uiText';
+import {useStore} from '../../store/useStore';
+import {money} from '../../utils/overview';
 
-interface SpendingCardProps {
-    totalMonthly: number;
-    monthlyBudget: number;
-    isPro: boolean;
-    currencySymbol: string;
-    labels: {
-        monthlySpending: string;
-        details: string;
-        overBudget: string;
-        remaining: string;
-        budget: string;
-    };
-    onPress: () => void;
-    colors: ThemeColors;
-    subscriptions: any[];
+export function SpendingCard({average,onPress,onBudget}:{average:number;onPress:()=>void;onBudget:()=>void}) {
+  const c=useThemeColors();
+  const {monthlyBudget:limit,language,currency}=useStore();
+  const t=translations[language].home;
+  const ratio=limit>0 ? average/limit : 0;
+  const over=ratio>1;
+  const accent=over?c.red:c.emerald;
+  const format=(n:number)=>money(n,currency,language);
+  return <View style={[panel(c),{gap:space.md}]}>
+    <TouchableOpacity accessibilityRole="button" activeOpacity={0.75} onPress={onPress} style={s.row}>
+      <Wallet {...icon} color={c.emerald}/>
+      <Text style={[type.button,{color:c.muted,flexGrow:1}]}>{uiText('Monthly average','Aylık ortalama')}</Text>
+      <Text style={[type.value,{color:c.offWhite}]}>{format(average)}</Text>
+      <ChevronRight size={16} color={c.muted} style={{transform:[{scaleX:language==='ar'?-1:1}]}}/>
+    </TouchableOpacity>
+    <TouchableOpacity accessibilityRole="button" activeOpacity={0.75} onPress={onBudget} style={{gap:space.sm,minHeight:44,justifyContent:'center'}}>
+      {limit>0 ? <>
+        <View style={[s.row,{justifyContent:'space-between'}]}>
+          <Text style={[type.small,type.numeric,{color:c.muted}]}>{t.budget} · {format(limit)}</Text>
+          <Text style={[type.button,type.numeric,{color:accent}]}>{ratio.toLocaleString(language,{style:'percent',maximumFractionDigits:1})}</Text>
+        </View>
+        <View style={[s.bar,{backgroundColor:c.cardBorder}]}>
+          <View style={[s.bar,{backgroundColor:accent,width:Math.min(ratio*100,100)+'%' as `${number}%`}]}/>
+        </View>
+        <Text style={[type.small,type.numeric,{color:over?c.red:c.muted}]}>
+          {over?t.overBudget+' · '+format(average-limit):format(limit-average)+' '+t.remaining}
+        </Text>
+      </> : <Text style={[type.button,{color:c.emerald}]}>{uiText('Set budget','Bütçe belirle')}</Text>}
+    </TouchableOpacity>
+  </View>;
 }
-
-export const SpendingCard = ({
-    totalMonthly,
-    monthlyBudget,
-    isPro,
-    currencySymbol,
-    labels,
-    onPress,
-    colors,
-    subscriptions,
-}: SpendingCardProps) => {
-    const budgetPct = monthlyBudget > 0 ? Math.min((totalMonthly / monthlyBudget) * 100, 100) : 0;
-    const isOverBudget = monthlyBudget > 0 && totalMonthly > monthlyBudget;
-
-    return (
-        <TouchableOpacity
-            style={[s.spendCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}
-            activeOpacity={0.7}
-            onPress={onPress}
-        >
-            <Text style={[s.spendLabel, { color: colors.subtle }]}>{labels.monthlySpending}</Text>
-            <View style={s.spendRow}>
-                <Text style={[s.spendAmount, { color: colors.offWhite }]}>
-                    {currencySymbol}{totalMonthly.toFixed(2)}
-                </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Text style={[s.spendDetails, { color: colors.emerald }]}>{labels.details}</Text>
-                    <ChevronRight size={14} color={colors.emerald} />
-                </View>
-            </View>
-
-            {monthlyBudget > 0 && isPro && (
-                <View style={s.budgetSection}>
-                    <View style={[s.budgetBar, { backgroundColor: colors.cardBorder }]}>
-                        <View
-                            style={[
-                                s.budgetFill,
-                                {
-                                    width: `${budgetPct}%`,
-                                    backgroundColor: isOverBudget ? colors.red : colors.emerald,
-                                },
-                            ]}
-                        />
-                    </View>
-                    <View style={s.budgetMeta}>
-                        <Text style={[s.budgetText, { color: isOverBudget ? colors.red : colors.subtle }]}>
-                            {isOverBudget ? labels.overBudget : `${currencySymbol}${(monthlyBudget - totalMonthly).toFixed(0)} ${labels.remaining}`}
-                        </Text>
-                        <Text style={[s.budgetTarget, { color: colors.dim }]}>
-                            {labels.budget}: {currencySymbol}{monthlyBudget.toFixed(0)}
-                        </Text>
-                    </View>
-                </View>
-            )}
-
-            <View style={s.catRow}>
-                {subscriptions.slice(0, 4).map(sub => {
-                    const cat = SUB_CATEGORIES[sub.category] ?? SUB_CATEGORIES.General;
-                    const pct = totalMonthly > 0 ? ((sub.billingCycle === 'yearly' ? sub.amount / 12 : sub.amount) / totalMonthly * 100) : 0;
-                    return (
-                        <View key={sub.id} style={[s.catPill, { backgroundColor: colors.cardBorder }]}>
-                            <Text style={{ fontSize: 12 }}>{cat.emoji}</Text>
-                            <Text style={[s.catPct, { color: colors.muted }]}>{pct.toFixed(0)}%</Text>
-                        </View>
-                    );
-                })}
-            </View>
-        </TouchableOpacity>
-    );
-};
-
-const s = StyleSheet.create({
-    spendCard: {
-        borderRadius: 20,
-        padding: 22,
-        marginBottom: 24,
-        borderWidth: 1,
-    },
-    spendLabel: {
-        fontSize: 11,
-        fontWeight: '700',
-        letterSpacing: 1.2,
-        marginBottom: 8,
-    },
-    spendRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 14,
-    },
-    spendAmount: {
-        fontSize: 32,
-        fontWeight: '700',
-        letterSpacing: -1,
-    },
-    spendDetails: {
-        fontSize: 13,
-        fontWeight: '600',
-    },
-    budgetSection: {
-        marginBottom: 14,
-    },
-    budgetBar: {
-        height: 6,
-        borderRadius: 4,
-        overflow: 'hidden',
-        marginBottom: 6,
-    },
-    budgetFill: {
-        height: '100%',
-        borderRadius: 4,
-    },
-    budgetMeta: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-    },
-    budgetText: {
-        fontSize: 11,
-        fontWeight: '600',
-    },
-    budgetTarget: {
-        fontSize: 11,
-        fontWeight: '500',
-    },
-    catRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 8,
-        marginTop: 4,
-    },
-    catPill: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        paddingHorizontal: 8,
-        paddingVertical: 4,
-        borderRadius: 16,
-    },
-    catPct: {
-        fontSize: 10,
-        fontWeight: '700',
-    },
+const s=StyleSheet.create({
+  row:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:space.sm,minHeight:44},
+  bar:{height:7,borderRadius:6},
 });
-

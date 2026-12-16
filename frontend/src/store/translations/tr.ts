@@ -31,8 +31,8 @@ export const tr = {
         seeAll: 'Tümünü Gör',
     },
     auth: {
-        loginTitle: 'Tekrar Hoşgeldin',
-        loginSub: 'Yolculuğuna devam etmek için giriş yap.',
+        loginTitle: 'Tekrar hoş geldin',
+        loginSub: 'Aboneliklerini ve görevlerini görmek için giriş yap.',
         emailPlaceholder: 'E-posta adresi',
         passwordPlaceholder: 'Şifre',
         loginBtn: 'Giriş Yap',
@@ -130,7 +130,6 @@ export const tr = {
     },
     ai: {
         title: 'Yapay Zeka Asistanı',
-        subtitle: '',
         askAnything: 'Finansların hakkında bana her şeyi sor...',
         placeholder: 'Örn: Nasıl para biriktirebilirim?',
         analyzing: 'Veriler analiz ediliyor...',

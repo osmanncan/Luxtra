@@ -1,5 +1,4 @@
 import { Tabs } from 'expo-router';
-import React from 'react';
 import AnimatedTabBar from '../../src/components/AnimatedTabBar';
 import { translations } from '../../src/store/translations';
 import { useStore } from '../../src/store/useStore';

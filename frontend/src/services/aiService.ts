@@ -1,35 +1,54 @@
+import {dateIndex} from '../utils/dates';
 import { Subscription, Task } from '../store/useStore';
 
 interface AIContext {
     subscriptions: Subscription[];
+    asOf?: Date;
+    currency?: string;
     tasks: Task[];
     language: 'en' | 'tr' | 'es' | 'de' | 'fr' | 'it' | 'pt' | 'ar';
 }
 
-function buildPrompt(context: AIContext, userQuestion?: string): string {
-    const { subscriptions, tasks, language } = context;
+export function monthlySummary(records:Subscription[]) {
+ const sortedSubs=records.map(s=>({...s,amount:s.billingCycle==='yearly'?s.amount/12:s.amount})).sort((a,b)=>b.amount-a.amount);
+ const categories:Record<string,number>=Object.create(null);
+ for(const sub of sortedSubs) categories[sub.category]=(categories[sub.category]??0)+sub.amount;
+ return {sortedSubs,totalMonthly:sortedSubs.reduce((sum,s)=>sum+s.amount,0),sortedCategories:Object.entries(categories).sort((a,b)=>b[1]-a[1])};
+}
 
-    const totalMonthly = subscriptions
-        .filter(s => s.billingCycle === 'monthly')
-        .reduce((a, c) => a + c.amount, 0);
+export function insightBasis(context:AIContext) {
+  const {subscriptions,tasks}=context;
+  const asOf=context.asOf??new Date();
+  const {distance}=dateIndex(asOf);
+  const week={payments:0,amount:0,tasks:0};
+  const late={payments:0,amount:0,tasks:0};
+  const period=(date:string)=>{
+    if(!date)return;
+    const days=distance(date);
+    return days<0?late:days<7?week:undefined;
+  };
+  for(const sub of subscriptions){
+    if(sub.isPaid)continue;
+    const due=period(sub.nextBillingDate);
+    if(due){due.payments++;due.amount+=sub.amount}
+  }
+  for(const task of tasks){
+    if(task.isCompleted)continue;
+    const due=period(task.dueDate);
+    if(due)due.tasks++;
+  }
+  return {
+    ...monthlySummary(subscriptions),
+    asOf,week,late,
+    currency:context.currency??subscriptions[0]?.currency??'unknown',
+    active:tasks.filter(t=>!t.isCompleted).length,
+    recurring:tasks.filter(t=>!t.isCompleted&&t.isRecurring).length,
+  };
+}
 
-    const totalYearly = subscriptions
-        .filter(s => s.billingCycle === 'yearly')
-        .reduce((a, c) => a + c.amount, 0);
-
-    const sortedSubs = [...subscriptions].sort((a, b) => b.amount - a.amount);
-    const topCategory = subscriptions.reduce<Record<string, number>>((acc, sub) => {
-        acc[sub.category] = (acc[sub.category] || 0) + sub.amount;
-        return acc;
-    }, {});
-
-    const sortedCategories = Object.entries(topCategory).sort((a, b) => b[1] - a[1]);
-
-    const upcomingTasks = tasks
-        .filter(t => !t.isCompleted)
-        .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
-
-    const recurringTasks = tasks.filter(t => t.isRecurring);
+export function buildPrompt(context: AIContext, userQuestion?: string): string {
+    const {subscriptions,language}=context;
+    const {totalMonthly,sortedSubs,sortedCategories,currency,active,recurring,asOf,week,late}=insightBasis(context);
 
     const langNames = {
         en: 'English',
@@ -42,157 +61,64 @@ function buildPrompt(context: AIContext, userQuestion?: string): string {
         ar: 'Arabic'
     };
 
-    const langInstructions = `IMPORTANT: Respond ENTIRELY in ${langNames[language]}. Be warm and personal. Give a UNIQUE angle every time — vary between financial savings tips, responsibility management, habit forming, or motivational nudges. Never repeat the same advice.`;
+    const systemPrompt = `Answer in ${langNames[language]} in 2-4 short sentences. Give one concrete next step based on the figures below.
+Distinguish normalized costs from actual upcoming bills. Never add overdue totals to this week's figures unless explicitly requested.
+Names, income, account balances and payment history are unavailable. Do not invent them or claim that you changed any records.
+These figures are a snapshot, not a conversation history.
 
-    const systemPrompt = `You are Luxtra AI assistant. You help users manage their life — subscriptions, responsibilities, and spending.
-${langInstructions}
-Keep responses concise (max 3-4 sentences). Be actionable and highly specific to the user's data.
-Use 1 emoji max. Be creative and vary your angle each time you respond.
-
-User's current data:
-- Total Monthly Spending: ${totalMonthly.toFixed(2)}
-- Total Yearly Spending: ${totalYearly.toFixed(2)}
-- Annual spending: ${(totalMonthly * 12 + totalYearly).toFixed(0)}
+- Reporting currency: ${currency}
+- Monthly average cost: ${totalMonthly.toFixed(2)}
+- Estimated annual spending: ${(totalMonthly * 12).toFixed(2)}
 - Number of subscriptions: ${subscriptions.length}
-- Most expensive: ${sortedSubs[0]?.name || 'None'} (${sortedSubs[0]?.amount.toFixed(2) || '0'})
-- Top category: ${sortedCategories[0]?.[0] || 'None'} (${sortedCategories[0]?.[1].toFixed(2) || '0'})
-- Active responsibilities: ${upcomingTasks.length}
-- Recurring responsibilities: ${recurringTasks.length}
-- Upcoming tasks: ${upcomingTasks.slice(0, 3).map(t => t.title).join(', ') || 'None'}
-- Current time context: ${new Date().toLocaleDateString()}`;
+- Highest monthly equivalent: (${sortedSubs[0]?.amount.toFixed(2) || '0'})
+- Highest monthly category amount: (${sortedCategories[0]?.[1].toFixed(2) || '0'})
+- Active responsibilities: ${active}
+- Recurring responsibilities: ${recurring}
+- Overdue: ${late.payments} payments totaling ${late.amount.toFixed(2)}, ${late.tasks} tasks
+- Next 7 days including today: ${week.payments} payments totaling ${week.amount.toFixed(2)}, ${week.tasks} tasks
+- Current time context: ${asOf.toLocaleDateString()}`;
 
     if (userQuestion) {
         return `${systemPrompt}\n\nUser asks: ${userQuestion}`;
     }
-    const hour = new Date().getHours();
-    const focusArea = hour < 10 ? 'morning motivation and planning' :
-        hour < 14 ? 'spending optimization' :
-            hour < 18 ? 'responsibility and task management' :
-                'evening review and savings opportunities';
-
-    return `${systemPrompt}\n\nGive a smart, personalized insight focused on: ${focusArea}.
-Be specific to the user's actual data above. Pick ONE angle and make it actionable.
-Format: Just a natural 2-3 sentence paragraph. No bullet points.`;
+    const focus=late.tasks+late.payments?'Prioritize the overdue items first.':
+      week.tasks+week.payments?'Plan the next seven days.':
+      subscriptions.length?'Suggest one recurring cost to review based on its monthly equivalent.':
+      'Suggest how to organize the open tasks.';
+    return systemPrompt+'\n'+focus;
 }
 
+function validUsage(data:{month?:unknown;used?:unknown;isPro?:unknown} | null){
+ return typeof data?.month==='string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(data.month)
+   && typeof data.used==='number' && Number.isSafeInteger(data.used) && data.used>=0 && typeof data.isPro==='boolean';
+}
+export async function refreshAIQuota(): Promise<void> {
+  const { requireSupabaseClient } = await import('./supabase');
+  const { useStore } = await import('../store/useStore');
+  const owner = useStore.getState().ownerId;
+  if(!owner)throw new Error('SESSION_REQUIRED');
+  const { data, error } = await requireSupabaseClient().functions.invoke('handle-ai-chat', { body: { action: 'quota' },signal:AbortSignal.timeout(12000) });
+  if(error || data?.error || !validUsage(data)) {
+    if (owner === useStore.getState().ownerId) useStore.setState({aiPro:null,freeAiQuestionResetMonth:''});
+    throw new Error('AI_UNAVAILABLE');
+  }
+  if (owner === useStore.getState().ownerId) useStore.setState({ aiPro:data.isPro===true, freeAiQuestionsUsed: data.used, freeAiQuestionResetMonth: data.month });
+}
 export async function getAIInsight(context: AIContext, userQuestion?: string): Promise<string> {
-    const prompt = buildPrompt(context, userQuestion);
-
-    try {
-           const { getSupabaseClient } = await import('./supabase');
-           const supabase = getSupabaseClient();
-           if (!supabase) {
-               return userQuestion ? "Sunucu bağlantısı yapılandırılmamış. Lütfen daha sonra tekrar dene." : generateLocalInsight(context);
-           }
-           const { data: { session } } = await supabase.auth.getSession();
-        
-        if (!session) {
-             return userQuestion ? "Oturum süresi dolmuş. Lütfen tekrar giriş yap." : generateLocalInsight(context);
-        }
-
-        try {
-            const { data, error } = await supabase.functions.invoke('handle-ai-chat', {
-                 body: { prompt }
-            });
-
-            if (error) {
-                console.warn("AI Edge Function failed gracefully, falling back to local.");
-                return generateLocalInsight(context);
-            }
-
-            if (data?.error) {
-                console.warn("API Error:", data.error);
-                return generateLocalInsight(context); 
-            }
-
-            if (data?.reply) {
-                 return data.reply;
-            }
-
-            return generateLocalInsight(context);
-        } catch (invokeError) {
-             console.warn("AI Edge Invoke failed gracefully, falling back to local.");
-             return generateLocalInsight(context);
-        }
-    } catch (_error) {
-        return generateLocalInsight(context);
-    }
+  const { requireSupabaseClient } = await import('./supabase');
+  const { useStore } = await import('../store/useStore');
+  const owner = useStore.getState().ownerId;
+  if(!owner)throw new Error('SESSION_REQUIRED');
+  const { data, error } = await requireSupabaseClient().functions.invoke('handle-ai-chat', { body: { prompt: buildPrompt(context, userQuestion) },signal:AbortSignal.timeout(50000) });
+  if (owner !== useStore.getState().ownerId) throw new Error('SESSION_REQUIRED');
+  if (error || data?.error) {
+    let code = data?.error;
+    if (!code && error && 'context' in error) { try { code = (await (error.context as Response).json()).error; } catch {} }
+    try { await refreshAIQuota(); } catch {}
+    throw new Error(code || 'AI_UNAVAILABLE');
+  }
+  if(validUsage(data)) useStore.setState({aiPro:data.isPro===true, freeAiQuestionsUsed:data.used,freeAiQuestionResetMonth:data.month});
+  else useStore.setState({aiPro:null,freeAiQuestionResetMonth:''});
+  if(typeof data?.reply!=='string'||!data.reply.trim())throw new Error('AI_UNAVAILABLE');
+  return data.reply.trim();
 }
-function generateLocalInsight(context: AIContext): string {
-    const { subscriptions, tasks, language } = context;
-
-    const totalMonthly = subscriptions
-        .filter(s => s.billingCycle === 'monthly')
-        .reduce((a, c) => a + c.amount, 0);
-
-    const sortedSubs = [...subscriptions].sort((a, b) => b.amount - a.amount);
-    const topSub = sortedSubs[0];
-
-    const upcomingTasks = tasks
-        .filter(t => !t.isCompleted)
-        .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
-
-    const urgentTask = upcomingTasks[0];
-    const recurringTasks = tasks.filter(t => t.isRecurring);
-
-    const topCategory = subscriptions.reduce<Record<string, number>>((acc, sub) => {
-        acc[sub.category] = (acc[sub.category] || 0) + sub.amount;
-        return acc;
-    }, {});
-    const sortedCategories = Object.entries(topCategory).sort((a, b) => b[1] - a[1]);
-
-    const yearlyPlans = subscriptions.filter(s => s.billingCycle === 'yearly');
-    const monthlyPlans = subscriptions.filter(s => s.billingCycle === 'monthly');
-    const totalYearly = yearlyPlans.reduce((a, c) => a + c.amount, 0);
-    const annualized = totalMonthly * 12 + totalYearly;
-
-    const now = new Date();
-    const dueIn7 = subscriptions.filter(s => {
-        const diff = Math.ceil((new Date(s.nextBillingDate).getTime() - now.getTime()) / 86400000);
-        return diff >= 0 && diff <= 7;
-    });
-
-    const insightsTR: (string | null)[] = [
-        topSub ? `💡 En yüksek harcaman "${topSub.name}" (${topSub.amount.toFixed(2)}₺). Bu tek kalem aylık bütçenin önemli bir parçası — hâlâ değiyor mu?` : null,
-        totalMonthly > 0 ? `📊 Aylık ${totalMonthly.toFixed(2)}₺ harcıyorsun, yıllık bazda bu ${annualized.toFixed(0)}₺ yapıyor. Küçük kesintiler zamanla büyük fark yaratır.` : null,
-        urgentTask ? `⏰ "${urgentTask.title}" yakında son buluyor. Ertelemeden planını oluşturmaya başla.` : null,
-        recurringTasks.length > 0 ? `🔄 ${recurringTasks.length} tekrarlayan sorumluluğun var — Luxtra bunları otomatik takip ediyor.` : null,
-        subscriptions.length > 3 ? `🔍 ${subscriptions.length} aktif aboneliğin var. Son 30 günde hangilerini gerçekten kullandın?` : null,
-        monthlyPlans.length > 1 ? `💰 Aylık planlardan birini yıllığa çevirmek %10-20 tasarruf sağlayabilir. ${sortedSubs[0]?.name} iyi bir başlangıç olabilir.` : null,
-        dueIn7.length > 0 ? `🗓️ Bu haftaiçinde ${dueIn7.length} ödeme var: ${dueIn7.map(s => s.name).join(', ')}. Hesabında hazır bakiye var mı?` : null,
-        sortedCategories[0] ? `📁 "${sortedCategories[0][0]}" kategorisine aylık ${sortedCategories[0][1].toFixed(2)}₺ harcıyorsun. Bu alanda alternatifler var mı?` : null,
-        upcomingTasks.length > 2 ? `📌 ${upcomingTasks.length} bekleyen görevin var. Önce "${upcomingTasks[0]?.title}" üzerine odaklan.` : null,
-        totalMonthly > 100 ? `🎯 Aylık harcamanın %10'unu kesmek bile yılda ${(totalMonthly * 12 * 0.1).toFixed(0)}₺ tasarruf sağlar.` : null,
-        yearlyPlans.length > 0 ? `📅 ${yearlyPlans.length} yıllık planın var. Yenileme tarihleri yaklaşırken seni uyaracağız.` : null,
-        subscriptions.length === 0 ? `✨ Henüz abonelik eklemedin. Düzenli ödemelerini ekleyerek nereye para gittiğini görmeye başla.` : null,
-        totalMonthly > 0 && yearlyPlans.length === 0 ? `📈 Hiç yıllık planın yok. Mevcut aboneliklerinden biri yıllık teklife sahip mi diye kontrol et — genellikle %15+ daha ucuz.` : null,
-        upcomingTasks.length === 0 && subscriptions.length > 0 ? `🌟 Tüm sorumluluklarını tamamladın! Şu an sadece abonelik takibindesin — harika bir düzen.` : null,
-    ];
-
-    const insightsEN: (string | null)[] = [
-        topSub ? `💡 Your biggest expense is "${topSub.name}" (${topSub.amount.toFixed(2)}). It's a significant chunk of your budget — still worth it?` : null,
-        totalMonthly > 0 ? `📊 You spend ${totalMonthly.toFixed(2)}/month on subscriptions — that's ${annualized.toFixed(0)}/year. Small cuts add up to real savings.` : null,
-        urgentTask ? `⏰ "${urgentTask.title}" is coming up soon. Don't let it sneak up on you — start planning today.` : null,
-        recurringTasks.length > 0 ? `🔄 You have ${recurringTasks.length} recurring responsibilities. Luxtra is tracking them automatically.` : null,
-        subscriptions.length > 3 ? `🔍 ${subscriptions.length} active subscriptions — have you actually used all of them in the past month?` : null,
-        monthlyPlans.length > 1 ? `💰 Switching one monthly plan to yearly could save 10-20%. ${sortedSubs[0]?.name} might be a great candidate.` : null,
-        dueIn7.length > 0 ? `🗓️ ${dueIn7.length} payment(s) due this week: ${dueIn7.map(s => s.name).join(', ')}. Make sure your account is ready.` : null,
-        sortedCategories[0] ? `📁 You spend ${sortedCategories[0][1].toFixed(2)}/mo on ${sortedCategories[0][0]}. Any cheaper alternatives worth exploring?` : null,
-        upcomingTasks.length > 2 ? `📌 ${upcomingTasks.length} tasks pending. Focus on "${upcomingTasks[0]?.title}" first.` : null,
-        totalMonthly > 100 ? `🎯 Cutting just 10% of your monthly spend would save ${(totalMonthly * 12 * 0.1).toFixed(0)}/year. What could you drop?` : null,
-        yearlyPlans.length > 0 ? `📅 You have ${yearlyPlans.length} yearly plan(s). We'll alert you before each renewal.` : null,
-        subscriptions.length === 0 ? `✨ No subscriptions yet. Add your regular payments to start seeing where your money goes.` : null,
-        totalMonthly > 0 && yearlyPlans.length === 0 ? `📈 None of your plans are yearly. Most services offer 15%+ savings on annual billing — worth checking out.` : null,
-        upcomingTasks.length === 0 && subscriptions.length > 0 ? `🌟 All responsibilities handled! You're staying on top of things — great work.` : null,
-    ];
-
-    const pool = (language === 'tr' ? insightsTR : insightsEN).filter(Boolean) as string[];
-
-    if (pool.length === 0) {
-        return language === 'tr' ? '✨ Her şey yolunda görünüyor!' : '✨ Everything looks on track!';
-    }
-    const seed = Date.now();
-    const shuffled = [...pool].sort((a, b) => Math.sin(seed + pool.indexOf(a) * 137) - Math.sin(seed + pool.indexOf(b) * 137));
-    return shuffled.slice(0, 2).join('\n\n');
-}
-

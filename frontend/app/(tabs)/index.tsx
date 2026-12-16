@@ -1,88 +1,101 @@
-import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
+import {useToday} from '../../src/hooks/useToday';
+import {useShallow} from 'zustand/react/shallow';
+import {useRouter} from 'expo-router';
 import * as StoreReview from 'expo-store-review';
-import {
-  ArrowRight,
-  Brain,
-  Crown,
-  Shield,
-} from 'lucide-react-native';
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  Animated,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { AdBanner } from '../../src/components/AdBanner';
-import { SpendingCard } from '../../src/components/home/SpendingCard';
-import { UpcomingItem } from '../../src/components/home/UpcomingItem';
-import { FREE_LIMITS } from '../../src/store/proFeatures';
-import { useThemeColors } from '../../src/store/theme';
-import { translations } from '../../src/store/translations';
-import { CURRENCIES, Subscription, Task, useStore } from '../../src/store/useStore';
+import {ArrowRight,CalendarDays,ChevronRight,CircleAlert,Crown,Flame,ListPlus,Plus,Sparkles,Trophy} from 'lucide-react-native';
+import {useMemo,useEffect,useRef,useState} from 'react';
+import {Animated,AppState,Image,RefreshControl,ScrollView,StatusBar,StyleSheet,Text,TouchableOpacity,useWindowDimensions,View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {AdBanner} from '../../src/components/AdBanner';
+import CurrencyUnavailable from '../../src/components/CurrencyUnavailable';
+import {SpendingCard} from '../../src/components/home/SpendingCard';
+import {UpcomingItem} from '../../src/components/home/UpcomingItem';
+import {WeekCard} from '../../src/components/home/WeekCard';
+import {useReduceMotion} from '../../src/hooks/useReduceMotion';
+import {useValuedSubscriptions} from '../../src/hooks/useValuedSubscriptions';
+import {getSupabaseClient} from '../../src/services/supabase';
+import {action,icon,space,type} from '../../src/store/design';
+import {FREE_LIMITS} from '../../src/store/proFeatures';
+import {useThemeColors} from '../../src/store/theme';
+import {translations} from '../../src/store/translations';
+import {uiText} from '../../src/store/uiText';
+import {type Subscription,type Task,useStore} from '../../src/store/useStore';
+import {dayKey,monthlyPaymentScore} from '../../src/utils/dates';
+import {overview,money} from '../../src/utils/overview';
+
+
+
+function useProfilePhoto(owner?:string,path?:string){
+  const [photo,setPhoto]=useState<{path:string;url:string}>();
+  useEffect(()=>{
+    const client=getSupabaseClient();
+    if(!owner || !client || !path?.startsWith(owner+'/')) return;
+    let active=true;
+    const load=async()=>{
+      try {
+        const {data}=await client.storage.from('avatars').createSignedUrl(path,3600);
+        if(active) setPhoto(data?.signedUrl?{path,url:data.signedUrl}:undefined);
+      } catch { if(active) setPhoto(undefined); }
+    };
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    let refreshAt=0;
+    const schedule=()=>{
+      clearTimeout(timer);
+      if(AppState.currentState!=='active')return;
+      const now=Date.now();
+      if(now>=refreshAt){
+        refreshAt=now+50*60000;
+        void load();
+      }
+      timer=setTimeout(schedule,refreshAt-now);
+    };
+    const listener=AppState.addEventListener('change',schedule);
+    schedule();
+    return ()=>{active=false;clearTimeout(timer);listener.remove()};
+  },[owner,path]);
+  return owner && path?.startsWith(owner+'/') && photo?.path===path ? photo.url : null;
+}
 
 export default function OverviewScreen() {
-  const router = useRouter();
-  const { subscriptions, tasks, user, language, currency, monthlyBudget, streakCount, recordLogin, unlockAchievement, achievements, syncData } = useStore();
-  const isPro = user?.isPro ?? false;
-  const c = useThemeColors();
-  const t = (translations as any)[language];
-  const isTR = language === 'tr';
-  const curr = CURRENCIES[currency as keyof typeof CURRENCIES] || CURRENCIES.TRY;
-
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(20)).current;
-  const card1Anim = useRef(new Animated.Value(0)).current;
-  const card2Anim = useRef(new Animated.Value(0)).current;
-  const card3Anim = useRef(new Animated.Value(0)).current;
-  const card1Slide = useRef(new Animated.Value(30)).current;
-  const card2Slide = useRef(new Animated.Value(30)).current;
-  const card3Slide = useRef(new Animated.Value(30)).current;
-  const [displayScore, setDisplayScore] = useState(0);
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
-      Animated.spring(slideAnim, { toValue: 0, tension: 50, friction: 10, useNativeDriver: true }),
-    ]).start();
-    Animated.stagger(120, [
-      Animated.parallel([
-        Animated.timing(card1Anim, { toValue: 1, duration: 500, useNativeDriver: true }),
-        Animated.spring(card1Slide, { toValue: 0, tension: 60, friction: 12, useNativeDriver: true }),
-      ]),
-      Animated.parallel([
-        Animated.timing(card2Anim, { toValue: 1, duration: 500, useNativeDriver: true }),
-        Animated.spring(card2Slide, { toValue: 0, tension: 60, friction: 12, useNativeDriver: true }),
-      ]),
-      Animated.parallel([
-        Animated.timing(card3Anim, { toValue: 1, duration: 500, useNativeDriver: true }),
-        Animated.spring(card3Slide, { toValue: 0, tension: 60, friction: 12, useNativeDriver: true }),
-      ]),
-    ]).start();
-
-    recordLogin();
-  }, []);
-
-  const [refreshing, setRefreshing] = useState(false);
-  const onRefresh = React.useCallback(async () => {
+  const router=useRouter();
+  const {subscriptions:rawSubscriptions,tasks,user,language,currency,monthlyBudget,streakCount,unlockAchievement,achievements,syncData}=useStore(useShallow(state=>({
+    subscriptions:state.subscriptions,
+    tasks:state.tasks,
+    user:state.user,
+    language:state.language,
+    currency:state.currency,
+    monthlyBudget:state.monthlyBudget,
+    streakCount:state.streakCount,
+    unlockAchievement:state.unlockAchievement,
+    achievements:state.achievements,
+    syncData:state.syncData,
+  })));
+  const valued=useValuedSubscriptions(rawSubscriptions,currency);
+  const subscriptions=valued.subscriptions;
+  const isPro=user?.isPro??false;
+  const now=useToday(true);
+  const data=useMemo(()=>overview(subscriptions,tasks,now),[subscriptions,tasks,now]);
+  const totalMonthly=data.average;
+  const empty=!rawSubscriptions.length && !tasks.length;
+  const c=useThemeColors();
+  const t=translations[language];
+  const insets=useSafeAreaInsets();
+  const {width,fontScale}=useWindowDimensions();
+  const photo=useProfilePhoto(user?.id,user?.avatar);
+  const reduced=useReduceMotion();
+  const fade=useRef(new Animated.Value(reduced?1:0)).current;
+  useEffect(()=>{
+    if(reduced){fade.setValue(1);return;}
+    const entry=Animated.timing(fade,{toValue:1,duration:200,useNativeDriver:true});
+    entry.start();
+    return ()=>entry.stop();
+  },[fade,reduced]);
+  const [refreshing,setRefreshing]=useState(false);
+  const onRefresh=async()=>{
     setRefreshing(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    try {
-      await syncData();
-    } catch (e) {
-      console.log('Refresh error:', e);
-    }
-    setRefreshing(false);
-  }, [syncData]);
-
-  useEffect(() => {
-
+    try{await syncData();} finally{setRefreshing(false);}
+  };
+  useEffect(()=>{
     if (streakCount >= 3 && !achievements.includes('streak_3')) unlockAchievement('streak_3');
     if (streakCount >= 7 && !achievements.includes('streak_7')) {
       unlockAchievement('streak_7');
@@ -102,546 +115,138 @@ export default function OverviewScreen() {
     if (subscriptions.length > 0 && !achievements.includes('first_sub')) unlockAchievement('first_sub');
     if (tasks.length > 0 && !achievements.includes('first_task')) unlockAchievement('first_task');
     if (subscriptions.length >= 5 && !achievements.includes('subs_5')) unlockAchievement('subs_5');
-    const completedTasks = tasks.filter(t2 => t2.isCompleted).length;
-    if (completedTasks >= 10 && !achievements.includes('tasks_10')) unlockAchievement('tasks_10');
     if (monthlyBudget > 0 && !achievements.includes('budgeter')) unlockAchievement('budgeter');
   }, [streakCount, isPro, subscriptions.length, tasks, achievements, monthlyBudget]);
 
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? t.greeting.morning : hour < 18 ? t.greeting.afternoon : t.greeting.evening;
-
-  const totalMonthly = subscriptions.reduce((sum: number, s: Subscription) => {
-    return sum + (s.billingCycle === 'yearly' ? s.amount / 12 : s.amount);
-  }, 0);
-
-  const paidSubs = subscriptions.filter((s: Subscription) => s.isPaid).length;
-  const paymentScore = subscriptions.length > 0 ? (paidSubs / subscriptions.length) * 40 : 0;
+  const month = dayKey(now).slice(0, 7);
+  const [payments, setPayments] = useState<{source: Subscription[], month: string, paid: number} | null>(null);
+  useEffect(() => {
+    const client = getSupabaseClient();
+    if (!client || !user?.id) return;
+    let active = true;
+    const start = new Date(month + '-01T00:00:00');
+    const end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+    client.from('tracking_history').select('id', {count:'exact', head:true}).eq('user_id', user.id).eq('kind', 'payment')
+      .gte('due_date', start.toISOString()).lt('due_date', end.toISOString())
+      .then(({count,error}) => {
+        if (active && !error && count !== null) setPayments({source: rawSubscriptions, month, paid: count});
+      });
+    return () => { active = false; };
+  }, [user?.id, month, rawSubscriptions]);
+  const scoreReady = payments?.source === rawSubscriptions && payments.month === month && (valued.ready || !monthlyBudget);
+  const paymentScore = monthlyPaymentScore(rawSubscriptions.map(s => s.nextBillingDate), payments?.paid ?? 0, month);
   const completedTasks = tasks.filter((t: Task) => t.isCompleted).length;
   const taskScore = tasks.length > 0 ? (completedTasks / tasks.length) * 40 : 0;
-  const budgetScore = monthlyBudget > 0 ? (totalMonthly <= monthlyBudget ? 10 : Math.max(0, 10 - ((totalMonthly - monthlyBudget) / monthlyBudget) * 10)) : 0;
+  const budgetScore = valued.ready && monthlyBudget > 0 ? (totalMonthly <= monthlyBudget ? 10 : Math.max(0, 10 - ((totalMonthly - monthlyBudget) / monthlyBudget) * 10)) : 0;
   const streakScore = Math.min(10, streakCount * 2);
   const lifeScore = Math.round(paymentScore + taskScore + budgetScore + streakScore);
 
-  const getScoreColor = (score: number) => {
-    if (score >= 90) return '#3b82f6';
-    if (score >= 70) return '#10B981';
-    if (score >= 40) return '#F59E0B';
-    return '#EF4444';
-  };
-  const scoreColor = getScoreColor(lifeScore);
-  useEffect(() => {
-    let frame = 0;
-    const totalFrames = 30;
-    const step = lifeScore / totalFrames;
-    const timer = setInterval(() => {
-      frame++;
-      if (frame >= totalFrames) {
-        setDisplayScore(lifeScore);
-        clearInterval(timer);
-      } else {
-        setDisplayScore(Math.round(step * frame));
-      }
-    }, 33);
-    return () => clearInterval(timer);
-  }, [lifeScore]);
 
-  const totalItems = subscriptions.length + tasks.length;
+  const greeting=now.getHours()<12?t.greeting.morning:now.getHours()<18?t.greeting.afternoon:t.greeting.evening;
+  const name=user?.name.trim().split(/\s+/)[0] || 'Luxtra';
+  const rtl=language==='ar';
+  const direction={transform:[{scaleX:rtl?-1:1}]};
+  const primary=action(c,'primary'),secondary=action(c,'secondary'),warning=action(c,'danger');
+  const actions=[
+    {route:'/add-subscription',Icon:Plus,label:uiText('Sub','Abonelik'),full:t.spending.addSubscription,style:primary},
+    {route:'/add-responsibility',Icon:ListPlus,label:uiText('Task','Görev'),full:t.timeline.addResponsibility,style:secondary},
+    {route:'/ai-insights',Icon:Sparkles,label:uiText('AI analysis','AI analizi'),full:t.ai.title,style:secondary},
+  ] as const;
+  const vertical=empty || width/fontScale<330;
+  const goTimeline=()=>router.push('/timeline');
+  const goCalendar=()=>router.push('/calendar');
 
-  const now = new Date();
-  const upcoming = [
-    ...tasks.filter(t_ => !t_.isCompleted).map(t_ => ({
-      id: t_.id, title: t_.title, date: t_.dueDate, kind: 'responsibility' as const,
-      isRecurring: t_.isRecurring,
-    })),
-    ...subscriptions.map(s => ({
-      id: s.id, title: s.name, date: s.nextBillingDate, kind: 'payment' as const, amount: s.amount,
-    })),
-  ]
-    .filter(item => {
-      const diff = Math.ceil((new Date(item.date).getTime() - now.getTime()) / 86400000);
-      return diff >= -1 && diff <= 30;
-    })
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-    .slice(0, 5);
-
-  const getDaysLabel = (date: string) => {
-    const diff = Math.ceil((new Date(date).getTime() - now.getTime()) / 86400000);
-    if (diff < 0) return t.home.overdue;
-    if (diff === 0) return t.home.today;
-    if (diff === 1) return t.home.tomorrow;
-    return t.home.inDays.replace('{days}', diff.toString());
-  };
-
-  const topCategory = subscriptions.reduce<{ name: string; total: number } | null>((best, sub) => {
-    const monthlyAmt = sub.billingCycle === 'yearly' ? sub.amount / 12 : sub.amount;
-    if (!best || monthlyAmt > best.total) return { name: sub.name, total: monthlyAmt };
-    return best;
-  }, null);
-
-  const handlePress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  };
-
-  return (
-    <View style={[s.container, { backgroundColor: c.base }]}>
-      <StatusBar barStyle={c.statusBarStyle} />
-
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 140 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={c.emerald}
-            colors={[c.emerald]}
-            progressBackgroundColor={c.card}
-          />
-        }
-      >
-        <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
-          <View style={s.heroContainer}>
-            <View style={{ flex: 1 }}>
-              <Text style={[s.greeting, { color: c.subtle }]}>{greeting},</Text>
-              <Text style={[s.userName, { color: c.offWhite }]} numberOfLines={1}>{user?.name || 'Luxtra'}</Text>
-              <View style={s.streakRow}>
-                <Text style={s.streakEmoji}>{streakCount >= 3 ? '🔥' : '🌱'}</Text>
-                <Text style={[s.streakText, { color: c.muted }]}>
-                  {streakCount} {isTR ? 'Günlük Seri' : 'Day Streak'}
-                </Text>
-              </View>
-            </View>
-            <View style={s.scoreContainer}>
-              <View style={[s.scoreRing, { borderColor: scoreColor }]}>
-                <Text style={[s.scoreValue, { color: scoreColor }]}>{displayScore}</Text>
-              </View>
-              <Text style={[s.scoreLabel, { color: c.subtle }]}>{isTR ? 'Luxtra Skoru' : 'Luxtra Score'}</Text>
-            </View>
+  return <View style={{flex:1,backgroundColor:c.base}}>
+    <StatusBar barStyle={c.statusBarStyle}/>
+    <ScrollView showsVerticalScrollIndicator={false}
+      contentContainerStyle={{paddingTop:insets.top+space.lg,paddingBottom:insets.bottom+112+Math.max(0,fontScale-1)*32,
+        paddingHorizontal:Math.max(insets.left,insets.right,width<360?space.md:space.page)}}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.emerald} colors={[c.emerald]} progressBackgroundColor={c.card}/>}>
+      <Animated.View style={[s.page,{opacity:fade}]}>
+        <View style={s.row}>
+          <View style={{flex:1,gap:space.xs}}>
+            <Text style={[type.small,{color:c.muted}]}>{now.toLocaleDateString(language,{weekday:'long',day:'numeric',month:'long'})}</Text>
+            <Text style={[type.title,{color:c.offWhite}]}>{greeting}, {name}</Text>
           </View>
+          {isPro && <TouchableOpacity accessibilityRole="button" accessibilityLabel={uiText("Payment and task calendar", "Ödeme ve görev takvimi")}
+            style={s.touch} onPress={goCalendar}>
+            <CalendarDays color={c.offWhite} {...icon} size={22}/>
+          </TouchableOpacity>}
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t.settings.editProfile}
+            style={[s.touch,s.avatar,{backgroundColor:c.emerald+'1F',borderColor:c.emerald+'55'}]} onPress={()=>router.push('/edit-profile')}>
+            {photo?<Image source={{uri:photo}} style={StyleSheet.absoluteFill}/>:
+              <Text style={[type.heading,{color:c.emerald}]}>{Array.from(name)[0]?.toLocaleUpperCase(language)}</Text>}
+          </TouchableOpacity>
+        </View>
 
-          <View style={s.quickActions}>
-            <TouchableOpacity style={[s.quickBtn, { backgroundColor: c.card, borderColor: c.cardBorder }]} onPress={() => { handlePress(); router.push('/add-subscription' as any); }}>
-              <Text style={s.quickBtnIcon}>💳</Text>
-              <Text style={[s.quickBtnLabel, { color: c.subtle }]}>{isTR ? 'Abonelik' : 'Sub'}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[s.quickBtn, { backgroundColor: c.card, borderColor: c.cardBorder }]} onPress={() => { handlePress(); router.push('/add-responsibility' as any); }}>
-              <Text style={s.quickBtnIcon}>📌</Text>
-              <Text style={[s.quickBtnLabel, { color: c.subtle }]}>{isTR ? 'Görev' : 'Task'}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[s.quickBtn, { backgroundColor: c.card, borderColor: c.cardBorder }]} onPress={() => { handlePress(); router.push('/ai-insights' as any); }}>
-              <Brain size={22} color={c.emerald} />
-              <Text style={[s.quickBtnLabel, { color: c.subtle }]}>AI</Text>
-            </TouchableOpacity>
-          </View>
+        {valued.ready ? <WeekCard data={data} empty={empty} onPress={goTimeline}/> :
+          <CurrencyUnavailable error={valued.error} retry={valued.retry}/>}
+        {!!data.overdue.length && <TouchableOpacity accessibilityRole="button" onPress={goTimeline} style={warning.surface}>
+          <CircleAlert {...icon} color={warning.ink}/>
+          <Text style={[type.button,{color:warning.ink,flex:1}]}>{uiText('Overdue items: {0}','{0} gecikmiş kayıt',[data.overdue.length])} · {data.overdue[0].title}</Text>
+          <ChevronRight {...icon} color={warning.ink} style={direction}/>
+        </TouchableOpacity>}
+        <View style={{flexDirection:vertical?'column':'row',gap:space.sm}}>
+          {actions.map(({route,Icon,label,full,style})=>
+            <TouchableOpacity key={route} accessibilityRole="button" accessibilityLabel={full}
+              activeOpacity={0.78} onPress={()=>router.push(route)}
+              style={[style.surface,!vertical && {flex:1,paddingHorizontal:space.xs,gap:space.xs}]}>
+              <Icon {...icon} color={style.ink}/>
+              <Text style={[type.button,{color:style.ink,flexShrink:1,textAlign:'center'}]}>{vertical?full:label}</Text>
+            </TouchableOpacity>)}
+        </View>
 
-          { }
-          <Animated.View style={{ opacity: card1Anim, transform: [{ translateY: card1Slide }] }}>
-            {topCategory ? (
-              <View style={[s.trackCard, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-                <View style={s.trackRow}>
-                  <View style={[s.trackIcon, { backgroundColor: c.emerald + '15' }]}>
-                    <Text style={{ fontSize: 22 }}>💡</Text>
-                  </View>
-                  <View style={{ flex: 1, marginRight: 8 }}>
-                    <Text style={[s.trackTitle, { color: c.offWhite }]} numberOfLines={1}>
-                      {isTR ? 'En Büyük Harcama' : 'Biggest Expense'}
-                    </Text>
-                    <Text style={[s.trackSub, { color: c.subtle }]} numberOfLines={1}>
-                      {topCategory.name} ({curr.symbol}{topCategory.total.toFixed(2)}/{isTR ? 'ay' : 'mo'})
-                    </Text>
-                  </View>
-                  <TouchableOpacity onPress={() => { handlePress(); router.push('/ai-insights' as any); }} style={[s.trackBadge, { backgroundColor: c.emerald + '18' }]}>
-                    <Text style={[s.trackBadgeText, { color: c.emerald }]}>{isTR ? 'Analiz Et' : 'Analyze'}</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ) : (
-              <View style={[s.trackCard, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-                <View style={s.trackRow}>
-                  <View style={[s.trackIcon, { backgroundColor: c.emerald + '15' }]}>
-                    <Shield size={20} color={c.emerald} />
-                  </View>
-                  <View style={{ flex: 1, marginRight: 8 }}>
-                    <Text style={[s.trackTitle, { color: c.offWhite }]} numberOfLines={1}>
-                      {t.home.trackingItems.replace('{count}', totalItems.toString())}
-                    </Text>
-                    <Text style={[s.trackSub, { color: c.subtle }]} numberOfLines={1}>
-                      {subscriptions.length} {t.home.subscriptions.toLowerCase()} · {tasks.length} {t.home.responsibilities.toLowerCase()}
-                    </Text>
-                  </View>
-                  <View style={[s.trackBadge, { backgroundColor: c.emerald + '18' }]}>
-                    <Text style={[s.trackBadgeText, { color: c.emerald }]}>{t.home.onTrack}</Text>
-                  </View>
-                </View>
-              </View>
-            )}
-          </Animated.View>
-
-          <Animated.View style={{ opacity: card2Anim, transform: [{ translateY: card2Slide }] }}>
-            <SpendingCard
-              totalMonthly={totalMonthly}
-              monthlyBudget={monthlyBudget}
-              isPro={isPro}
-              currencySymbol={curr.symbol}
-              labels={{
-                monthlySpending: t.home.monthlySpending,
-                details: t.home.details,
-                overBudget: t.home.overBudget,
-                remaining: t.home.remaining,
-                budget: t.home.budget,
-              }}
-              onPress={() => { handlePress(); router.push('/spending' as any); }}
-              colors={c}
-              subscriptions={subscriptions}
-            />
-          </Animated.View>
-
-          <Animated.View style={{ opacity: card3Anim, transform: [{ translateY: card3Slide }] }}>
-            <View style={s.sectionHeader}>
-              <Text style={[s.sectionTitle, { color: c.offWhite }]}>{t.home.comingUp}</Text>
-              <TouchableOpacity onPress={() => { handlePress(); router.push('/timeline' as any); }}>
-                <Text style={[s.seeAll, { color: c.emerald }]}>{t.home.seeAll}</Text>
+        {!empty && <>
+          {valued.ready && <SpendingCard average={totalMonthly} onPress={()=>router.push('/spending')} onBudget={()=>router.push('/settings')}/>}
+          <View>
+            <View style={[s.row,{justifyContent:'space-between',flexWrap:'wrap'}]}>
+              <Text style={[type.heading,{color:c.offWhite}]}>{t.home.comingUp}</Text>
+              <TouchableOpacity accessibilityRole="button" style={[s.row,s.link]} onPress={goTimeline}>
+                <Text style={[type.button,{color:c.emerald}]}>{t.home.seeAll}</Text>
+                <ArrowRight size={16} color={c.emerald} style={direction}/>
               </TouchableOpacity>
             </View>
+            {data.upcoming.map((item,i)=><View key={item.kind+item.id} style={{borderTopWidth:i?StyleSheet.hairlineWidth:0,borderColor:c.cardBorder}}>
+              <UpcomingItem item={item} onPress={()=>item.kind==='payment'?router.push(`/subscription/${item.id}`):
+                router.push({pathname:'/add-responsibility',params:{id:item.id}})}/>
+            </View>)}
+            {!data.upcoming.length && <Text style={[type.body,{color:c.muted,paddingVertical:space.lg}]}>{uiText('No upcoming items in the next 30 days','Önümüzdeki 30 gün için kayıt yok')}</Text>}
+          </View>
 
-            {upcoming.length > 0 ? (
-              upcoming.map(item => {
-                const d = new Date(item.date);
-                const diff = Math.ceil((d.getTime() - now.getTime()) / 86400000);
-                return (
-                  <UpcomingItem
-                    key={`${item.kind}-${item.id}`}
-                    item={item}
-                    daysLabel={getDaysLabel(item.date)}
-                    isOverdue={diff < 0}
-                    isToday={diff === 0}
-                    currencySymbol={curr.symbol}
-                    onPress={() => {
-                      handlePress();
-                      if (item.kind === 'payment') router.push(`/subscription/${item.id}` as any);
-                    }}
-                    colors={c}
-                  />
-                );
-              })
-            ) : (
-              <View style={[s.emptyCard, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-                <Text style={{ fontSize: 24 }}>🎯</Text>
-                <Text style={[s.emptyTitle, { color: c.offWhite }]}>{t.home.allClear}</Text>
-                <Text style={[s.emptySub, { color: c.subtle }]}>{t.home.nothingComing}</Text>
-              </View>
-            )}
-
-            <AdBanner />
-
-            {!isPro && (
-              <TouchableOpacity
-                style={[s.upgradeCard, { backgroundColor: c.emerald + '10', borderColor: c.emerald + '25' }]}
-                activeOpacity={0.8}
-                onPress={() => { handlePress(); router.push('/modal' as any); }}
-              >
-                <View style={[s.upgradeIcon, { backgroundColor: c.emerald + '20' }]}>
-                  <Crown size={22} color={c.emerald} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[s.upgradeTitle, { color: c.emerald }]}>
-                    {isTR ? 'Pro\'ya Yükselt' : 'Upgrade to Pro'}
-                  </Text>
-                  <Text style={[s.upgradeSub, { color: c.subtle }]}>
-                    {isTR
-                      ? `${FREE_LIMITS.maxSubscriptions} abonelik · ${FREE_LIMITS.maxResponsibilities} sorumluluk limiti kaldır`
-                      : `Remove ${FREE_LIMITS.maxSubscriptions} sub · ${FREE_LIMITS.maxResponsibilities} task limits`}
-                  </Text>
-                </View>
-                <ArrowRight size={18} color={c.emerald} />
-              </TouchableOpacity>
-            )}
-          </Animated.View>
-        </Animated.View>
-      </ScrollView>
-    </View>
-  );
+          {valued.ready && data.largest && <TouchableOpacity accessibilityRole="button" style={[s.row,s.link]} onPress={()=>router.push('/ai-insights')}>
+            <Sparkles {...icon} color={c.emerald}/>
+            <View style={{flex:1,gap:4}}>
+              <Text style={[type.small,{color:c.muted}]}>{uiText('Biggest Expense','En Büyük Harcama')} · {uiText('Monthly average','Aylık ortalama')}</Text>
+              <Text style={[type.body,{color:c.offWhite}]}>{data.largest.name} · {money(data.largest.value,currency,language)}</Text>
+            </View>
+            <ChevronRight {...icon} color={c.muted} style={direction}/>
+          </TouchableOpacity>}
+          <TouchableOpacity accessibilityRole="button" onPress={()=>router.push('/achievements')}
+            style={[s.row,s.link,{flexWrap:'wrap',borderTopWidth:1,borderColor:c.cardBorder,paddingTop:space.md}]}>
+            <View style={s.row}><Trophy size={17} color={c.emerald}/>
+              <Text style={[type.small,{color:c.muted}]}>{uiText('Luxtra Score','Luxtra Skoru')} · {scoreReady?lifeScore:'—'}</Text></View>
+            <View style={s.row}><Flame size={17} color={c.amber}/>
+              <Text style={[type.small,{color:c.muted}]}>{streakCount} {uiText('Day Streak','Günlük Seri')}</Text></View>
+          </TouchableOpacity>
+        </>}
+        {!empty && !isPro && user?.proStatus==='verified' &&
+          <TouchableOpacity accessibilityRole="button" style={[s.row,s.link]} onPress={()=>router.push('/modal')}>
+            <Crown {...icon} color={c.emerald}/>
+            <View style={{flex:1,gap:4}}>
+              <Text style={[type.button,{color:c.offWhite}]}>{uiText('Upgrade to Pro',"Pro'ya Yükselt")}</Text>
+              <Text style={[type.small,{color:c.muted}]}>{uiText('Remove {0} sub · {1} task limits','{0} abonelik · {1} sorumluluk limiti kaldır',[FREE_LIMITS.maxSubscriptions,FREE_LIMITS.maxResponsibilities])}</Text>
+            </View>
+            <ChevronRight {...icon} color={c.muted} style={direction}/>
+          </TouchableOpacity>}
+        {!empty && <AdBanner key={user?.id}/>}
+      </Animated.View>
+    </ScrollView>
+  </View>;
 }
-
-const s = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingTop: Platform.OS === 'ios' ? 60 : 44,
-    paddingHorizontal: 20,
-  },
-  heroContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  greeting: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 4,
-    letterSpacing: 0.5,
-  },
-  userName: {
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  streakRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 6,
-  },
-  streakEmoji: {
-    fontSize: 14,
-  },
-  streakText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  scoreContainer: {
-    alignItems: 'center',
-  },
-  scoreRing: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 3,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  scoreValue: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  scoreLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  quickActions: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 20,
-  },
-  quickBtn: {
-    flex: 1,
-    height: 66,
-    borderRadius: 16,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 4,
-  },
-  quickBtnIcon: {
-    fontSize: 22,
-  },
-  quickBtnLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  trackCard: {
-    borderRadius: 16,
-    padding: 18,
-    marginBottom: 16,
-    borderWidth: 1,
-  },
-  trackRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  trackIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  trackTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  trackSub: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  trackBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-  },
-  trackBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  spendCard: {
-    borderRadius: 20,
-    padding: 22,
-    marginBottom: 24,
-    borderWidth: 1,
-  },
-  spendLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    marginBottom: 8,
-  },
-  spendRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  spendAmount: {
-    fontSize: 32,
-    fontWeight: '700',
-    letterSpacing: -1,
-  },
-  spendDetails: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  budgetSection: {
-    marginBottom: 14,
-  },
-  budgetBar: {
-    height: 6,
-    borderRadius: 4,
-    overflow: 'hidden',
-    marginBottom: 6,
-  },
-  budgetFill: {
-    height: '100%',
-    borderRadius: 4,
-  },
-  budgetMeta: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  budgetText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  budgetTarget: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
-
-  catRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  catPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-  },
-  catPct: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  seeAll: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  upcomingCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 16,
-    borderRadius: 14,
-    marginBottom: 8,
-    borderWidth: 1,
-  },
-  upcomingTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  upcomingDate: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  upcomingAmount: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  recurBadge: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  recurText: {
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  emptyCard: {
-    alignItems: 'flex-start',
-    padding: 24,
-    borderRadius: 16,
-    borderWidth: 1,
-    gap: 4,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  emptySub: {
-    fontSize: 13,
-  },
-  insightCard: {
-    borderRadius: 16,
-    padding: 18,
-    marginBottom: 20,
-    borderWidth: 1,
-  },
-  insightHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
-  },
-  insightTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  insightBody: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '500',
-    marginBottom: 14,
-  },
-  insightBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 4,
-  },
-  insightBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  upgradeCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, padding: 18, borderWidth: 1, gap: 14, marginBottom: 20, marginTop: 12 },
-  upgradeIcon: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
-  upgradeTitle: { fontSize: 15, fontWeight: '700', marginBottom: 2 },
-  upgradeSub: { fontSize: 12, fontWeight: '500' },
+const s=StyleSheet.create({
+  page:{alignSelf:'center',width:'100%',maxWidth:680,gap:space.lg},
+  row:{flexDirection:'row',alignItems:'center',gap:space.sm},
+  touch:{height:44,width:44,alignItems:'center',justifyContent:'center'},
+  avatar:{borderRadius:22,borderWidth:1,overflow:'hidden'},
+  link:{minHeight:44,justifyContent:'space-between'},
 });

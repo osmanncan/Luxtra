@@ -1,4 +1,11 @@
+import {backupKey, belongsTo, stagePreferences, type PendingPreferences} from './legacyPreferences';
+import {readCategories} from '../utils/categories';
+import {trackingRows} from '../services/tracking';
+import { FREE_LIMITS, canAddSubscription, canAddResponsibility } from './proFeatures';
+import { translateUi } from './translations/translateUi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Alert } from 'react-native';
+import { civilDate, dayKey, dayDifference } from '../utils/dates';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 export const SUB_CATEGORIES: Record<string, { emoji: string; colors: [string, string] }> = {
@@ -50,17 +57,23 @@ export interface Subscription {
   isPaid?: boolean;
   paidDate?: string;
   reminderDays?: number; 
+  reminderMonths?: number;
+  anchorDay?: number;
   reminderDate?: string; 
 }
 
 export interface User {
   name: string;
   email: string;
+  id?: string;
   avatar?: string;
   isPro: boolean;
+  proStatus?: 'verified' | 'unknown' | 'pending';
 }
 
 export interface Task {
+  reminderMonths?: number;
+  anchorDay?: number;
   id: string;
   title: string;
   dueDate: string;
@@ -75,7 +88,19 @@ export interface Task {
 
 export type ThemeMode = 'dark' | 'light' | 'ocean' | 'burgundy' | 'forest' | 'sunrise' | 'cosmos';
 
+type AccountPreferences = Pick<AppState, 'customCategories' | 'monthlyBudget' | 'achievements' | 'streakCount' | 'longestStreak' | 'lastLoginDate' | 'currency'>;
 interface AppState {
+  pendingPreferences: PendingPreferences;
+  resetRevisions: Record<string,string>;
+  accountPreferences: Record<string, AccountPreferences>;
+  ownerId: string | null;
+  lastSync: number | null;
+  hasHydrated: boolean;
+  storageFailed: boolean;
+  recoveryMode: boolean;
+  signedOutLocally: boolean;
+  resetData: (expectedOwner?:string) => Promise<boolean>;
+  acceptSession: (user: import('@supabase/supabase-js').User | null) => void;
   subscriptions: Subscription[];
   tasks: Task[];
   user: User | null;
@@ -104,34 +129,36 @@ interface AppState {
   setMonthlyBudget: (amount: number) => void;
   isBiometricEnabled: boolean;
   toggleBiometric: () => void;
-  upgradeToPro: (pkg?: any) => Promise<boolean>;
-  cancelPro: () => void;
+  upgradeToPro: (pkg?: import('react-native-purchases').PurchasesPackage) => Promise<boolean>;
+  cancelPro: () => Promise<void>;
   refreshProStatus: () => Promise<void>;
   restorePurchases: () => Promise<boolean>;
   aiInsight: string | null;
   aiLoading: boolean;
   setAiInsight: (insight: string | null) => void;
   setAiLoading: (loading: boolean) => void;
+  aiPro: boolean | null;
   freeAiQuestionsUsed: number;
   freeAiQuestionResetMonth: string; 
   useAiQuestion: () => boolean; 
   canAskAiFree: () => boolean;
 
-  addSubscription: (sub: Subscription) => Promise<void>;
-  removeSubscription: (id: string) => Promise<void>;
-  updateSubscription: (id: string, updates: Partial<Subscription>) => Promise<void>;
-  markSubscriptionPaid: (id: string) => Promise<void>;
+  addSubscription: (sub: Subscription) => Promise<boolean>;
+  removeSubscription: (id: string) => Promise<boolean>;
+  updateSubscription: (id: string, updates: Partial<Subscription>, original?: Subscription) => Promise<boolean>;
+  markSubscriptionPaid: (id: string, visibleDate?: string) => Promise<boolean>;
 
-  addTask: (task: Task) => Promise<void>;
-  toggleTask: (id: string) => Promise<void>;
-  deleteTask: (id: string) => Promise<void>;
+  addTask: (task: Task) => Promise<boolean>;
+  updateTask: (base: Task, next: Task) => Promise<boolean>;
+  toggleTask: (id: string, visibleDate?: string, reopen?: boolean) => Promise<boolean>;
+  deleteTask: (id: string) => Promise<boolean>;
   customCategories: Record<string, CategoryConfig>;
-  addCustomCategory: (name: string, config: CategoryConfig) => void;
-  removeCustomCategory: (name: string) => void;
-  notificationsEnabled: boolean;
-  setNotificationsEnabled: (enabled: boolean) => void;
+  addCustomCategory: (name: string, config: CategoryConfig) => Promise<boolean>;
+  removeCustomCategory: (name: string) => Promise<boolean>;
+  notificationsEnabled: boolean | null;
+  setNotificationsEnabled: (enabled: boolean) => Promise<void>;
   notificationTime: string; 
-  setNotificationTime: (time: string) => void;
+  setNotificationTime: (time: string) => Promise<void>;
   
   streakCount: number;
   lastLoginDate: string | null;
@@ -143,752 +170,504 @@ interface AppState {
   syncData: () => Promise<void>;
 }
 
-export const useStore = create<AppState>()(
-  persist(
-    (set, get) => ({
-      language: 'tr',
-      currency: 'TRY',
-      paywallVariant: Math.random() > 0.5 ? 'A' : 'B',
+const emptyData = () => ({ lastSync:null, subscriptions: [] as Subscription[], tasks: [] as Task[], customCategories: {} as Record<string, CategoryConfig>, monthlyBudget: 0, achievements: [] as string[], streakCount: 0, longestStreak: 0, lastLoginDate: null as string | null, aiPro:null, freeAiQuestionsUsed: 0, freeAiQuestionResetMonth: '', aiInsight: null, aiLoading: false });
+let readRevision = 0;
+let mutationQueue: Promise<unknown> = Promise.resolve();
+const pending = new Set<string>();
+function oncePerRecord(key: string, action: () => Promise<void>) {
+  if (pending.has(key)) return Promise.resolve(false);
+  pending.add(key);
+  return mutate(action).finally(() => pending.delete(key));
+}
 
-      theme: 'dark',
-      monthlyBudget: 0,
-      isBiometricEnabled: false,
-      aiInsight: null as string | null,
-      customCategories: {} as Record<string, any>,
-      aiLoading: false,
-      notificationsEnabled: true,
-      notificationTime: '09:00',
-      streakCount: 0,
-      lastLoginDate: null as string | null,
-      longestStreak: 0,
-      achievements: [] as string[],
-      freeAiQuestionsUsed: 0,
-      freeAiQuestionResetMonth: new Date().toISOString().slice(0, 7),
-
-      recordLogin: () => {
-        const state = get();
-        const now = new Date();
-        const todayStr = now.toISOString().split('T')[0];
-        
-        if (!state.lastLoginDate) {
-          set({ lastLoginDate: todayStr, streakCount: 1, longestStreak: 1 });
-          return;
-        }
-        
-        if (state.lastLoginDate === todayStr) {
-          return; 
-        }
-        
-        const lastDate = new Date(state.lastLoginDate);
-        const diffTime = Math.abs(now.getTime() - lastDate.getTime());
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        
-        let newStreak = state.streakCount;
-        if (diffDays === 1) {
-          newStreak += 1;
-        } else {
-          newStreak = 1;
-        }
-
-        set({
-          streakCount: newStreak,
-          lastLoginDate: todayStr,
-          longestStreak: Math.max(state.longestStreak, newStreak)
-        });
-      },
-
-      unlockAchievement: (id) => {
-        set((state) => {
-          if (!state.achievements.includes(id)) {
-            return { achievements: [...state.achievements, id] };
-          }
-          return {};
-        });
-      },
-
-      user: null as User | null, 
-      setUser: (user) => set({ user }),
-
-      login: async (email, password) => {
-        const cleanEmail = email?.trim() || '';
-        const cleanPassword = password?.trim() || '';
-
-        const { getSupabaseClient } = await import('../services/supabase');
-        const supabase = getSupabaseClient();
-        if (!supabase) {
-          return {
-            success: false,
-            error: 'Sunucu bağlantısı yapılandırılmamış. Lütfen uygulamayı güncelle veya destek ile iletişime geç.'
-          };
-        }
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password: cleanPassword
-        });
-
-        if (error) {
-          let msg = error.message;
-          if (msg === 'Invalid login credentials') {
-            msg = 'E-posta veya şifre hatalı.';
-          } else if (msg.includes('Email not confirmed')) {
-            msg = 'Lütfen e-posta adresinizi onaylayın. Gelen kutunuzu (ve spam klasörünü) kontrol edin.';
-          }
-          return { success: false, error: msg };
-        }
-
-        if (!data.user) return { success: false, error: 'Kullanıcı bulunamadı.' };
-
-        const userObj: User = {
-          name: data.user.user_metadata.full_name || 'Kullanıcı',
-          email: data.user.email!,
-          isPro: false
-        };
-        set({ user: userObj });
-        await get().syncData();
-        return { success: true };
-      },
-
-      sendPasswordResetEmail: async (email) => {
-        const cleanEmail = email.trim();
-        const { getSupabaseClient } = await import('../services/supabase');
-        const supabase = getSupabaseClient();
-        if (!supabase) {
-          return { success: false, error: 'Sunucu bağlantısı kurulamadı.' };
-        }
-        
-        // Dynamic redirect URL depending on development (Expo Go) or production (standalone)
-        const redirectUrl = __DEV__ 
-          ? 'exp://192.168.1.103:8081/--/login' 
-          : 'luxtra://login';
-
-        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-          redirectTo: redirectUrl
-        });
-        
-        if (error) {
-          return { success: false, error: error.message };
-        }
-        
-        return { success: true };
-      },
-
-      syncData: async () => {
-        const { getSupabaseClient } = await import('../services/supabase');
-        const supabase = getSupabaseClient();
-        if (!supabase) return;
-        
-        const { data: { user }, error: userError } = await supabase.auth.getUser();
-        
-        if (userError) {
-          if (userError.message.includes('Refresh Token') || userError.message.includes('invalid_grant')) {
-             console.warn('[Luxtra] Session expired or invalid, logging out...');
-             await get().logout();
-          }
-          return;
-        }
-        if (!user) return;
-
-        const currentUser = get().user;
-        const isProReal = user.user_metadata?.is_pro === true;
-
-        if (currentUser && currentUser.isPro !== isProReal) {
-           set({ user: { ...currentUser, isPro: isProReal } });
-        }
-
-        try {
-          const [subsRes, tasksRes] = await Promise.all([
-            supabase.from('subscriptions').select('*').eq('user_id', user.id),
-            supabase.from('tasks').select('*').eq('user_id', user.id)
-          ]);
-
-          if (subsRes.data) {
-            set({
-              subscriptions: subsRes.data.map(s => ({
-                id: s.id,
-                name: s.name,
-                amount: s.amount,
-                currency: s.currency,
-                billingCycle: s.billing_cycle,
-                nextBillingDate: s.next_billing_date,
-                category: s.category,
-                icon: s.icon,
-                isPaid: s.is_paid,
-                paidDate: s.paid_date,
-                reminderDays: s.reminder_days,
-                reminderDate: s.reminder_date
-              }))
-            });
-          }
-
-          if (tasksRes.data) {
-            set({
-              tasks: tasksRes.data.map(t => ({
-                id: t.id,
-                title: t.title,
-                dueDate: t.due_date,
-                isCompleted: t.is_completed,
-                priority: t.priority,
-                type: 'life',
-                isRecurring: t.is_recurring,
-                recurringMonths: t.recurring_months,
-                reminderDays: t.reminder_days,
-                reminderDate: t.reminder_date
-              }))
-            });
-          }
-        } catch (error) {
-          console.error('Error syncing data:', error);
-        }
-      },
-
-      register: async (name, email, password) => {
-        const cleanEmail = email?.trim() || '';
-        const cleanPassword = password?.trim() || '';
-
-        const { getSupabaseClient } = await import('../services/supabase');
-        const supabase = getSupabaseClient();
-        if (!supabase) {
-          return { success: false, error: 'Sunucu bağlantısı yapılandırılmamış. Lütfen daha sonra tekrar dene.' };
-        }
-        const { data, error } = await supabase.auth.signUp({
-          email: cleanEmail,
-          password: cleanPassword,
-          options: {
-            data: { full_name: name },
-          },
-        });
-
-        if (error) return { success: false, error: error.message };
-        if (data.user && !data.session) {
-          return {
-            success: true,
-            needsConfirmation: true,
-            message: 'Kayıt başarılı! Lütfen devam etmek için e-postanızı onaylayın.'
-          };
-        }
-
-        const userObj: User = {
-          name: name || 'Kullanıcı',
-          email: cleanEmail,
-          isPro: false
-        };
-        set({ user: userObj });
-        await get().syncData();
-        return { success: true };
-      },
-
-      logout: async () => {
-        const { getSupabaseClient } = await import('../services/supabase');
-        const supabase = getSupabaseClient();
-        if (supabase) {
-          await supabase.auth.signOut();
-        }
-        set({ user: null });
-      },
-
-      updateProfile: async (updates) => {
-        const { getSupabaseClient } = await import('../services/supabase');
-        const supabase = getSupabaseClient();
-        if (!supabase) return;
-        const { error } = await supabase.auth.updateUser({
-          data: { full_name: updates.name },
-        });
-        if (!error) {
-          set((state) => ({
-            user: state.user ? { ...state.user, ...updates } : null,
-          }));
-        }
-      },
-
-      setLanguage: async (lang) => {
-        const currencyMap: Record<string, string> = {
-          en: 'USD',
-          tr: 'TRY',
-          es: 'EUR',
-          de: 'EUR',
-          fr: 'EUR',
-          it: 'EUR',
-          pt: 'EUR',
-          ar: 'AED',
-        };
-        const newCurrency = currencyMap[lang] || 'USD';
-        const state = get();
-        const oldCurrency = state.currency;
-
-        set({ language: lang, currency: newCurrency });
-        if (oldCurrency !== newCurrency && state.subscriptions.length > 0) {
-          try {
-            const { CurrencyService } = await import('../services/currencyService');
-            const rates = await CurrencyService.getRates(oldCurrency);
-
-            if (rates && rates[newCurrency]) {
-              const conversionRate = rates[newCurrency];
-              set((s) => ({
-                subscriptions: s.subscriptions.map((sub) => ({
-                  ...sub,
-                  amount: sub.currency === oldCurrency ? sub.amount * conversionRate : sub.amount,
-                  currency: sub.currency === oldCurrency ? newCurrency : sub.currency,
-                }))
-              }));
-              if (state.monthlyBudget > 0) {
-                set({ monthlyBudget: state.monthlyBudget * conversionRate });
-              }
-            }
-          } catch (e) {
-            console.error('Failed to convert currency automatically:', e);
-          }
-        }
-      },
-      setCurrency: async (newCurrency) => {
-        const state = get();
-        const oldCurrency = state.currency;
-
-        set({ currency: newCurrency });
-
-        if (oldCurrency !== newCurrency && state.subscriptions.length > 0) {
-          try {
-            const { CurrencyService } = await import('../services/currencyService');
-            const rates = await CurrencyService.getRates(oldCurrency);
-
-            if (rates && rates[newCurrency]) {
-              const conversionRate = rates[newCurrency];
-              set((s) => ({
-                subscriptions: s.subscriptions.map((sub) => ({
-                  ...sub,
-                  amount: sub.currency === oldCurrency ? sub.amount * conversionRate : sub.amount,
-                  currency: sub.currency === oldCurrency ? newCurrency : sub.currency,
-                }))
-              }));
-              if (state.monthlyBudget > 0) {
-                set({ monthlyBudget: state.monthlyBudget * conversionRate });
-              }
-            }
-          } catch (e) {
-            console.error('Failed to convert currency manually:', e);
-          }
-        }
-      },
-      setTheme: (theme) => set({ theme }),
-      toggleTheme: () => set((state) => {
-        const fallback = state.theme === 'dark' ? 'light' : 'dark';
-        if (state.theme !== 'dark' && state.theme !== 'light') {
-          return { theme: 'dark' }; 
-        }
-        return { theme: fallback };
-      }),
-      setMonthlyBudget: (amount) => set({ monthlyBudget: amount }),
-      toggleBiometric: () => set((state) => ({ isBiometricEnabled: !state.isBiometricEnabled })),
-      upgradeToPro: async (pkg: any) => {
-        try {
-          const { PurchaseService } = await import('../services/purchaseService');
-
-          if (!PurchaseService.isAvailable()) {
-            console.warn('[Luxtra] In-app purchases not available in this environment.');
-            return false;
-          }
-
-          const result = await PurchaseService.purchasePackage(pkg);
-
-          if (result.success) {
-            set((state: AppState) => ({ user: state.user ? { ...state.user, isPro: true } : null }));
-            return true;
-          }
-          if (result.error !== 'USER_CANCELLED') {
-            console.warn('[Luxtra] Purchase failed:', result.error);
-          }
-          return false;
-        } catch (e) {
-          console.error('[Luxtra] Unexpected purchase error:', e);
-          return false;
-        }
-      },
-      cancelPro: () => set((state) => ({
-        user: state.user ? { ...state.user, isPro: false } : null,
-      })),
-      refreshProStatus: async () => {
-        try {
-          const { PurchaseService } = await import('../services/purchaseService');
-          const isPro = await PurchaseService.checkProStatus();
-          set((state) => ({ user: state.user ? { ...state.user, isPro } : null }));
-        } catch (e) {
-          console.error('[Luxtra] Error refreshing pro status:', e);
-        }
-      },
-      restorePurchases: async () => {
-        try {
-          const { PurchaseService } = await import('../services/purchaseService');
-          const isPro = await PurchaseService.restorePurchases();
-          set((state) => ({ user: state.user ? { ...state.user, isPro } : null }));
-          return isPro;
-        } catch (e) {
-          console.error('[Luxtra] Error restoring purchases:', e);
-          return false;
-        }
-      },
-      setAiInsight: (insight) => set({ aiInsight: insight }),
-      setAiLoading: (loading) => set({ aiLoading: loading }),
-      canAskAiFree: (): boolean => {
-        const state = get();
-        const currentMonth = new Date().toISOString().slice(0, 7);
-        if (state.freeAiQuestionResetMonth !== currentMonth) return true;
-        return state.freeAiQuestionsUsed < 3;
-      },
-      useAiQuestion: (): boolean => {
-        const state = get();
-        if (!state.canAskAiFree()) return false;
-        
-        const currentMonth = new Date().toISOString().slice(0, 7);
-        if (state.freeAiQuestionResetMonth !== currentMonth) {
-          set({ freeAiQuestionsUsed: 1, freeAiQuestionResetMonth: currentMonth });
-        } else {
-          set((s) => ({ freeAiQuestionsUsed: s.freeAiQuestionsUsed + 1 }));
-        }
-        return true;
-      },
-
-      subscriptions: [
-        {
-          id: '1',
-          name: 'Spotify',
-          amount: 59.99,
-          currency: 'TRY',
-          billingCycle: 'monthly',
-          nextBillingDate: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toISOString(),
-          category: 'Entertainment',
-          isPaid: true
-        },
-        {
-          id: '2',
-          name: 'Netflix',
-          amount: 149.99,
-          currency: 'TRY',
-          billingCycle: 'monthly',
-          nextBillingDate: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 5).toISOString(),
-          category: 'Entertainment',
-        },
-        {
-          id: '3',
-          name: 'Google One',
-          amount: 9.99,
-          currency: 'TRY',
-          billingCycle: 'monthly',
-          nextBillingDate: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 10).toISOString(),
-          category: 'Cloud',
-        },
-        {
-          id: '4',
-          name: 'Spor Salonu',
-          amount: 1200,
-          currency: 'TRY',
-          billingCycle: 'monthly',
-          nextBillingDate: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toISOString(),
-          category: 'Health',
-        },
-      ] as Subscription[],
-      tasks: [
-        {
-          id: '1',
-          title: 'Pasaport Yenileme',
-          dueDate: new Date(new Date().getFullYear(), new Date().getMonth() + 2, 10).toISOString(),
-          isCompleted: false,
-          priority: 'high',
-          type: 'life',
-          isRecurring: false,
-          recurringMonths: 0
-        },
-        {
-          id: '2',
-          title: 'Araç Sigortası Yenileme',
-          dueDate: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 15).toISOString(),
-          isCompleted: false,
-          priority: 'medium',
-          type: 'life',
-          isRecurring: true,
-          recurringMonths: 12,
-        },
-        {
-          id: '3',
-          title: 'Sağlık Kontrolü',
-          dueDate: new Date(new Date().getFullYear(), new Date().getMonth(), 28).toISOString(),
-          isCompleted: false,
-          priority: 'high',
-          type: 'life',
-          isRecurring: true,
-          recurringMonths: 6,
-        },
-      ] as Task[],
-
-      addSubscription: async (sub: Subscription) => {
-        
-        set((state) => {
-          const newSubs = [...state.subscriptions, sub];
-          return { subscriptions: newSubs };
-        });
-        try {
-          const { NotificationService } = await import('../services/notificationService');
-          const billingDate = new Date(sub.nextBillingDate);
-          let remindDate = new Date(billingDate);
-          if (sub.reminderDate) {
-            remindDate = new Date(sub.reminderDate);
-          } else {
-            remindDate.setDate(remindDate.getDate() - (sub.reminderDays || 1));
-          }
-          const notifTime = get().notificationTime || '09:00';
-          const [hours, mins] = notifTime.split(':').map(Number);
-          remindDate.setHours(hours || 9, mins || 0, 0, 0);
-
-          if (remindDate > new Date()) {
-            await NotificationService.scheduleNotification(
-              sub.id,
-              'Ödeme Hatırlatması 💸',
-              `${sub.name} yakında ödenecek!`,
-              remindDate,
-              { id: sub.id, type: 'subscription' }
-            );
-          }
-        } catch (e) { console.log('Notification error:', e); }
-
-        try {
-          const { getSupabaseClient } = await import('../services/supabase');
-          const supabase = getSupabaseClient();
-          if (!supabase) return;
-          const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-
-          if (session && !sessionError) {
-            const { error } = await supabase.from('subscriptions').insert({
-              id: sub.id,
-              user_id: session.user.id,
-              name: sub.name,
-              amount: sub.amount,
-              currency: sub.currency,
-              billing_cycle: sub.billingCycle,
-              next_billing_date: sub.nextBillingDate,
-              category: sub.category,
-              icon: sub.icon,
-              is_paid: sub.isPaid,
-              reminder_days: sub.reminderDays,
-              reminder_date: sub.reminderDate
-            });
-
-            if (error) {
-              console.error('Supabase Subscription Insert Error:', error);
-            }
-          }
-        } catch (dbErr) {
-          console.error('Supabase error in addSubscription:', dbErr);
-        }
-      },
-      removeSubscription: async (id: string) => {
-        try {
-          const { getSupabaseClient } = await import('../services/supabase');
-          const supabase = getSupabaseClient();
-          if (supabase) {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (session) {
-              await supabase.from('subscriptions').delete().eq('id', id);
-            }
-          }
-        } catch (e) {
-          console.error('Supabase error in removeSubscription:', e);
-        }
-
-        set((state) => {
-          const newSubs = state.subscriptions.filter((s) => s.id !== id);
-          return { subscriptions: newSubs };
-        });
-        const state = useStore.getState();
-        if (!state.achievements.includes('saver')) {
-          useStore.getState().unlockAchievement('saver');
-        }
-      },
-      updateSubscription: async (id: string, updates: Partial<Subscription>) => {
-        try {
-          const { getSupabaseClient } = await import('../services/supabase');
-          const supabase = getSupabaseClient();
-          if (supabase) {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (session) {
-              const dbUpdates: any = {};
-              if (updates.name !== undefined) dbUpdates.name = updates.name;
-              if (updates.amount !== undefined) dbUpdates.amount = updates.amount;
-              if (updates.currency !== undefined) dbUpdates.currency = updates.currency;
-              if (updates.billingCycle !== undefined) dbUpdates.billing_cycle = updates.billingCycle;
-              if (updates.nextBillingDate !== undefined) dbUpdates.next_billing_date = updates.nextBillingDate;
-              if (updates.category !== undefined) dbUpdates.category = updates.category;
-              if (updates.icon !== undefined) dbUpdates.icon = updates.icon;
-              if (updates.isPaid !== undefined) dbUpdates.is_paid = updates.isPaid;
-              if (updates.reminderDays !== undefined) dbUpdates.reminder_days = updates.reminderDays;
-              if (updates.reminderDate !== undefined) dbUpdates.reminder_date = updates.reminderDate;
-
-              await supabase.from('subscriptions').update(dbUpdates).eq('id', id);
-            }
-          }
-        } catch (e) {
-          console.error('Supabase error in updateSubscription:', e);
-        }
-
-        set((state) => {
-          const newSubs = state.subscriptions.map((s) => s.id === id ? { ...s, ...updates } : s);
-          return { subscriptions: newSubs };
-        });
-      },
-      markSubscriptionPaid: async (id: string) => {
-        const sub = get().subscriptions.find((s: Subscription) => s.id === id);
-        if (!sub) return;
-
-        const newState = !sub.isPaid;
-        try {
-          const { getSupabaseClient } = await import('../services/supabase');
-          const supabase = getSupabaseClient();
-          if (supabase) {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (session) {
-              await supabase.from('subscriptions').update({ is_paid: newState }).eq('id', id);
-            }
-          }
-        } catch (e) {
-          console.error('Supabase error in markSubscriptionPaid:', e);
-        }
-
-        set((state) => ({
-          subscriptions: state.subscriptions.map((s) =>
-            s.id === id ? { ...s, isPaid: newState, paidDate: newState ? new Date().toISOString() : undefined } : s
-          ),
-        }));
-      },
-
-      addTask: async (task: Task) => {
-        
-        set((state) => ({ tasks: [...state.tasks, task] }));
-        try {
-          const { NotificationService } = await import('../services/notificationService');
-          const dueDate = new Date(task.dueDate);
-          let remindDate = new Date(dueDate);
-          if (task.reminderDate) {
-            remindDate = new Date(task.reminderDate);
-          } else {
-            remindDate.setDate(remindDate.getDate() - (task.reminderDays || 1));
-          }
-          const notifTime = useStore.getState().notificationTime || '09:00';
-          const [hours, mins] = notifTime.split(':').map(Number);
-          remindDate.setHours(hours || 9, mins || 0, 0, 0);
-
-          if (remindDate > new Date()) {
-            await NotificationService.scheduleNotification(
-              task.id,
-              'Sorumluluk Hatırlatması 📌',
-              `"${task.title}" yaklaşıyor!`,
-              remindDate,
-              { id: task.id, type: 'responsibility' }
-            );
-          }
-        } catch (e) { console.log('Notification error:', e); }
-
-        try {
-          const { getSupabaseClient } = await import('../services/supabase');
-          const supabase = getSupabaseClient();
-          if (!supabase) return;
-          const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-
-          if (session && !sessionError) {
-            const { error } = await supabase.from('tasks').insert({
-              id: task.id,
-              user_id: session.user.id,
-              title: task.title,
-              due_date: task.dueDate,
-              is_completed: task.isCompleted,
-              priority: task.priority,
-              is_recurring: task.isRecurring,
-              recurring_months: task.recurringMonths,
-              reminder_days: task.reminderDays,
-              reminder_date: task.reminderDate
-            });
-
-            if (error) {
-              console.error('Supabase Task Insert Error:', error);
-            }
-          }
-        } catch (dbErr) {
-          console.error('Supabase error in addTask:', dbErr);
-        }
-      },
-
-      toggleTask: async (id: string) => {
-        const task = get().tasks.find((t: Task) => t.id === id);
-        if (!task) return;
-
-        const newState = !task.isCompleted;
-        try {
-          const { getSupabaseClient } = await import('../services/supabase');
-          const supabase = getSupabaseClient();
-          if (supabase) {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (session) {
-              await supabase.from('tasks').update({ is_completed: newState }).eq('id', id);
-            }
-          }
-        } catch (e) {
-          console.error('Supabase error in toggleTask:', e);
-        }
-
-        set((state) => ({
-          tasks: state.tasks.map((t) =>
-            t.id === id ? { ...t, isCompleted: newState } : t,
-          ),
-        }));
-      },
-
-      deleteTask: async (id: string) => {
-        try {
-          const { getSupabaseClient } = await import('../services/supabase');
-          const supabase = getSupabaseClient();
-          if (supabase) {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (session) {
-              await supabase.from('tasks').delete().eq('id', id);
-            }
-          }
-        } catch (e) {
-          console.error('Supabase error in deleteTask:', e);
-        }
-
-        set((state) => ({
-          tasks: state.tasks.filter((t) => t.id !== id),
-        }));
-      },
-      addCustomCategory: (name: string, config: any) => set((state: AppState) => ({
-        customCategories: { ...state.customCategories, [name]: config }
-      })),
-      removeCustomCategory: (name: string) => set((state: AppState) => {
-        const newCats = { ...state.customCategories };
-        delete newCats[name];
-        return { customCategories: newCats };
-      }),
-
-      setNotificationsEnabled: (notificationsEnabled: boolean) => set({ notificationsEnabled }),
-      setNotificationTime: (notificationTime: string) => set({ notificationTime }),
-    }),
-    {
-      name: 'luxtra-storage',
-      storage: createJSONStorage(() => AsyncStorage),
-      partialize: (state) => ({
-        user: state.user,
-        subscriptions: state.subscriptions,
-        tasks: state.tasks,
-        language: state.language,
-        currency: state.currency,
-        theme: state.theme,
-        monthlyBudget: state.monthlyBudget,
-        notificationsEnabled: state.notificationsEnabled,
-        notificationTime: state.notificationTime,
-        streakCount: state.streakCount,
-        lastLoginDate: state.lastLoginDate,
-        longestStreak: state.longestStreak,
-        achievements: state.achievements,
-        freeAiQuestionsUsed: state.freeAiQuestionsUsed,
-        freeAiQuestionResetMonth: state.freeAiQuestionResetMonth,
-      }),
+async function authenticatedClient() {
+  const { requireSupabaseClient } = await import('../services/supabase');
+  const client = requireSupabaseClient();
+  const { data, error } = await client.auth.getSession();
+  if (error || !data.session || data.session.user.id !== useStore.getState().ownerId) throw new Error('SESSION_REQUIRED');
+  return { client, id: data.session.user.id };
+}
+function stillOwner(id: string) { return useStore.getState().ownerId === id; }
+function showFailure(error: unknown) {
+  if (typeof error==='object' && error && 'message' in error) {
+    if(error.message==='CATEGORY_IN_USE'){
+      Alert.alert(translateUi(useStore.getState().language,"Move subscriptions out of this category first.","Önce bu kategorideki aboneliklerin kategorisini değiştir."));return;
     }
-  )
-);
+    if(error.message==='CATEGORY_EXISTS'){
+      Alert.alert(translateUi(useStore.getState().language,"Category already exists.","Bu isimde bir kategori zaten var."));return;
+    }
+  }
+  if (typeof error === 'object' && error && 'message' in error && error.message === 'LIMIT_REACHED') {
+    Alert.alert(translateUi(useStore.getState().language,"Limit Reached","Limit aşıldı"));return;
+  }
+  if (typeof error === 'object' && error && 'message' in error && error.message === 'SESSION_REQUIRED') {
+    Alert.alert(translateUi(useStore.getState().language,"Back to sign in","Giriş ekranına dön"));return;
+  }
+  if ((typeof error === 'object' && error && 'message' in error && error.message === 'STALE_RECORD') ||
+      (typeof error === 'object' && error && 'code' in error && error.code === 'PGRST116')) {
+    Alert.alert(translateUi(useStore.getState().language, "Record changed. Refresh and try again.", "Kayıt değişti. Yenileyip tekrar dene."));
+    return;
+  }
+  Alert.alert(translateUi(useStore.getState().language, "Operation failed", "İşlem tamamlanamadı"), translateUi(useStore.getState().language, "Your change was not saved. Check your connection and try again.", "Değişiklik kaydedilmedi. Bağlantını kontrol edip tekrar dene."));
+  console.warn('[Luxtra]', error);
+}
+function mutate(action: () => Promise<void>): Promise<boolean> {
+  const owner = useStore.getState().ownerId;
+  const result = mutationQueue.then(async () => {
+    if (!owner || !stillOwner(owner)) throw new Error('SESSION_REQUIRED');
+    await action();
+    return true;
+  }).catch(error => { showFailure(error); return false; });
+  mutationQueue = result;
+  return result;
+}
+async function rebuildReminders(newRecord?: string) {
+  const { NotificationService } = await import('../services/notificationService');
+  const initial = useStore.getState();
+  const owner = initial.ownerId;
+  const first = !!newRecord && !!owner && initial.notificationsEnabled === null;
+  if (first) {
+    const allowed = await NotificationService.requestPermissions().catch(() => false);
+    if (!stillOwner(owner) || useStore.getState().notificationsEnabled !== null) return;
+    useStore.setState({notificationsEnabled:allowed});
+  }
+  const state = useStore.getState();
+  const result = await NotificationService.reconcile(state);
+  if (!owner || !stillOwner(owner) || state.notificationsEnabled !== useStore.getState().notificationsEnabled) return;
+  if (state.notificationsEnabled && result && !result.permitted) {
+    useStore.setState({notificationsEnabled:result.permitted});
+  }
+  const missed = result?.failed ?? [];
+  if (newRecord && (first || state.notificationsEnabled) && !result?.scheduled.includes(newRecord) && !missed.includes(newRecord)) missed.push(newRecord);
+  if (missed.length) {
+    const names = [...state.tasks,...state.subscriptions].filter(r=>missed.includes(r.id)).map(r=>'title' in r?r.title:r.name);
+    Alert.alert(translateUi(state.language, "Notification not scheduled", "Bildirim oluşturulamadı"),names.join(', '),[
+      {text:translateUi(state.language,'Cancel','İptal')},
+      {text:translateUi(state.language,'Retry','Tekrar dene'),onPress:()=>{if(stillOwner(owner)) void rebuildReminders(newRecord)}}
+    ]);
+  }
+}
+async function syncCategories(owner:string, seed:Record<string,CategoryConfig>, name?:string, config?:CategoryConfig) {
+  const {client,id}=await authenticatedClient();
+  if(owner!==id) throw new Error('SESSION_REQUIRED');
+  const {data,error}=await client.rpc('sync_custom_categories',{
+    owner_id:id, seed, category_name:name??null, category_value:config??null,
+  });
+  if(error) throw error;
+  return readCategories(data);
+}
 
+function changeCategory(name:string, config?:CategoryConfig) {
+  return mutate(async()=>{
+    const state=useStore.getState();
+    if(!state.ownerId) throw new Error('SESSION_REQUIRED');
+    if(!config && state.subscriptions.some(s=>s.category===name)) throw new Error('CATEGORY_IN_USE');
+    const customCategories=await syncCategories(state.ownerId,state.customCategories,name,config);
+    if(stillOwner(state.ownerId)) useStore.setState({customCategories});
+  });
+}
+
+function subscriptionRow(s: Subscription, userId: string) {
+  return { id: s.id, user_id: userId, name: s.name, amount: s.amount, currency: s.currency, billing_cycle: s.billingCycle, next_billing_date: s.nextBillingDate, category: s.category, icon: s.icon, description: s.description ?? null, is_paid: s.isPaid ?? false, paid_date: s.paidDate ?? null, reminder_days: s.reminderDays ?? 1, reminder_months: s.reminderMonths ?? null, reminder_date: s.reminderDate ?? null, anchor_day: s.anchorDay ?? civilDate(s.nextBillingDate).getDate() };
+}
+function taskRow(t: Task, userId: string) {
+  return { id: t.id, user_id: userId, title: t.title, due_date: t.dueDate, is_completed: t.isCompleted, priority: t.priority, is_recurring: t.isRecurring, recurring_months: t.recurringMonths ?? null, reminder_days: t.reminderDays ?? 1, reminder_months: t.reminderMonths ?? null, reminder_date: t.reminderDate ?? null, anchor_day: t.anchorDay ?? civilDate(t.dueDate).getDate() };
+}
+
+const persistedFields = (state: AppState) => ({
+  pendingPreferences: state.pendingPreferences && state.pendingPreferences.expires>Date.now() ? state.pendingPreferences : null,
+  resetRevisions:state.resetRevisions,
+  lastSync:state.lastSync, signedOutLocally: state.signedOutLocally, accountPreferences: state.accountPreferences, ownerId: state.ownerId, user: state.user, subscriptions: state.subscriptions, tasks: state.tasks, language: state.language, currency: state.currency, theme: state.theme, monthlyBudget: state.monthlyBudget, isBiometricEnabled: state.isBiometricEnabled, customCategories: state.customCategories, notificationsEnabled: state.notificationsEnabled, notificationTime: state.notificationTime, streakCount: state.streakCount, lastLoginDate: state.lastLoginDate, longestStreak: state.longestStreak, achievements: state.achievements });
+
+function restoredPreferences(state:AppState, old:NonNullable<PendingPreferences>) {
+  const today=dayKey();
+  const delta=old.lastLoginDate ? dayDifference(old.lastLoginDate,today) : -1;
+  const streakCount=Math.max(state.streakCount,delta===0 ? old.streakCount : delta===1 ? old.streakCount+1 : 0);
+  return {
+    ...(state.monthlyBudget===0 && state.currency==='TRY' ? {currency:old.currency,monthlyBudget:old.monthlyBudget} : {}),
+    achievements:[...new Set([...state.achievements,...old.achievements])],
+    streakCount, longestStreak:Math.max(state.longestStreak,old.longestStreak,old.streakCount,streakCount),
+    lastLoginDate:streakCount ? today : state.lastLoginDate,
+  };
+}
+
+function resetFields(state:AppState,id:string,revision:string,email=state.ownerId===id ? state.user?.email.trim().toLowerCase() : undefined) {
+  const accountPreferences={...state.accountPreferences};
+  delete accountPreferences[id];
+  const pending=state.pendingPreferences;
+  const matches=pending && (pending.id ? pending.id===id : pending.email===email);
+  return {
+    accountPreferences, resetRevisions:{...state.resetRevisions,[id]:revision},
+    pendingPreferences:matches ? null : pending,
+    ...(state.ownerId===id ? {...emptyData(),currency:'TRY',aiPro:state.aiPro,
+      freeAiQuestionsUsed:state.freeAiQuestionsUsed,freeAiQuestionResetMonth:state.freeAiQuestionResetMonth} : {}),
+  };
+}
+
+// Retire the full backup only after the smaller replacement is durably written.
+let retireBackup=false;
+let storageFailed=false;
+const storage=createJSONStorage<Partial<ReturnType<typeof persistedFields>>>(()=>({
+  getItem:key=>AsyncStorage.getItem(key),
+  removeItem:key=>AsyncStorage.removeItem(key),
+  async setItem(key,value){
+    if(storageFailed) return;
+    await AsyncStorage.setItem(key,value);
+    if (retireBackup) {
+      try { await AsyncStorage.removeItem(backupKey); retireBackup=false; }
+      catch { console.warn('Legacy backup cleanup will be retried.'); }
+    }
+  },
+}));
+
+export const useStore = create<AppState>()(persist<AppState, [], [], Partial<ReturnType<typeof persistedFields>>>((set, get): AppState => ({
+  ...emptyData(), pendingPreferences:null, resetRevisions:{}, accountPreferences: {}, ownerId: null, hasHydrated: false, storageFailed:false, recoveryMode: false, signedOutLocally: false,
+  language: 'tr', currency: 'TRY', theme: 'dark', isBiometricEnabled: false,
+  notificationsEnabled: null, notificationTime: '09:00', paywallVariant: 'A', user: null,
+  setUser: user => set({ user }),
+  acceptSession: authUser => {
+    const current = get();
+    if (current.ownerId !== authUser?.id) readRevision++;
+    const accountPreferences = { ...current.accountPreferences };
+    if (current.ownerId && current.ownerId !== authUser?.id) {
+      const { customCategories, monthlyBudget, achievements, streakCount, longestStreak, lastLoginDate, currency } = current;
+      accountPreferences[current.ownerId] = { customCategories, monthlyBudget, achievements, streakCount, longestStreak, lastLoginDate, currency };
+    }
+    if (!authUser) {
+      set({ ...emptyData(), accountPreferences, ownerId: null, user: null, recoveryMode: false });
+      void rebuildReminders();
+      return;
+    }
+    const changed = get().ownerId !== authUser.id;
+    set({ ...(changed ? { recoveryMode: false, ...emptyData(), ...accountPreferences[authUser.id], currency:accountPreferences[authUser.id]?.currency ?? 'TRY' } : {}), accountPreferences, ownerId: authUser.id, user: { id: authUser.id, name: authUser.user_metadata?.full_name || 'Luxtra', email: authUser.email || '', avatar: authUser.user_metadata?.avatar_url, isPro: changed ? authUser.app_metadata?.is_pro === true : current.user?.isPro ?? false,
+      proStatus: changed ? 'unknown' : current.user?.proStatus } });
+    if (changed) void rebuildReminders();
+  },
+  login: async (email, password) => {
+    try {
+      const { requireSupabaseClient } = await import('../services/supabase');
+      const { data, error } = await requireSupabaseClient().auth.signInWithPassword({ email: email?.trim() || '', password: password || '' });
+      if (error) throw error;
+      set({ signedOutLocally: false });
+      get().acceptSession(data.user);
+      await get().syncData();
+      return { success: true };
+    } catch (e) { return { success: false, error: e instanceof Error ? e.message : String(e) }; }
+  },
+  register: async (name, email, password) => {
+    try {
+      const { requireSupabaseClient } = await import('../services/supabase');
+      const Linking = await import('expo-linking');
+      const { data, error } = await requireSupabaseClient().auth.signUp({ email: email?.trim() || '', password: password || '', options: { data: { full_name: name }, emailRedirectTo: Linking.createURL('login') } });
+      if (error) throw error;
+      if (!data.session) return { success: true, needsConfirmation: true, message: translateUi(get().language, "Confirm the link in your email to continue.", "E-postandaki bağlantıyı onaylayarak devam et.") };
+      set({ signedOutLocally: false });
+      get().acceptSession(data.user);
+      await get().syncData();
+      return { success: true };
+    } catch (e) { return { success: false, error: e instanceof Error ? e.message : String(e) }; }
+  },
+  logout: async () => {
+    set({ signedOutLocally: true });
+    get().acceptSession(null);
+    const { getSupabaseClient } = await import('../services/supabase');
+    const { PurchaseService } = await import('../services/purchaseService');
+    await Promise.all([
+      PurchaseService.logout().catch(error => console.warn('Purchase logout failed', error)),
+      (async () => {
+        try {
+          const result = await getSupabaseClient()?.auth.signOut({ scope: 'local' });
+          if (result?.error) throw result.error;
+        } catch { console.warn('Signed out locally. Remote sign-out unavailable.'); }
+      })(),
+    ]);
+  },
+  sendPasswordResetEmail: async email => {
+    try {
+      const { requireSupabaseClient } = await import('../services/supabase');
+      const Linking = await import('expo-linking');
+      const { error } = await requireSupabaseClient().auth.resetPasswordForEmail(email.trim(), { redirectTo: Linking.createURL('reset-password') });
+      if (error) throw error;
+      return { success: true };
+    } catch (e) { return { success: false, error: e instanceof Error ? e.message : String(e) }; }
+  },
+  updateProfile: async updates => {
+    const { client, id } = await authenticatedClient();
+    if (updates.id && updates.id !== id) throw new Error('SESSION_REQUIRED');
+    const { data, error } = await client.auth.updateUser({ ...(updates.email && updates.email !== get().user?.email ? { email: updates.email } : {}), data: { full_name: updates.name ?? get().user?.name, ...('avatar' in updates ? { avatar_url: updates.avatar || null } : {}) } });
+    if (error) throw error;
+    if (stillOwner(id)) get().acceptSession(data.user);
+  },
+  syncData: async () => {
+    const revision = ++readRevision;
+    const writes = mutationQueue;
+    await writes;
+    const stale = () => revision !== readRevision || writes !== mutationQueue;
+    if (stale()) return;
+    try {
+      const { client, id } = await authenticatedClient();
+      if(!stillOwner(id)) return;
+      const auth=await client.auth.getUser();
+      if (stale()) return;
+      if (auth.error) throw auth.error;
+      if (!stillOwner(id)) return;
+      if (auth.data.user?.id !== id) return;
+      const pending=get().pendingPreferences;
+      const legacy=pending && belongsTo(pending,auth.data.user) ? pending : null;
+      const {data:preferences,error:preferencesError}=await client.rpc('sync_tracking_preferences',{
+        owner_id:id, seed:{...legacy?.customCategories,...get().customCategories},
+      });
+      if (stale() || !stillOwner(id)) return;
+      // Older servers can still supply records. Never consume a backup without
+      // checking the server's reset revision or fall back to an unscoped reset.
+      const awaitingUpgrade=preferencesError?.code==='PGRST202';
+      if (preferencesError && !awaitingUpgrade) throw preferencesError;
+      const marker:unknown=awaitingUpgrade ? null : preferences?.revision;
+      if (marker!==null && typeof marker!=='string') throw new Error('INVALID_REVISION');
+      const customCategories=awaitingUpgrade ? get().customCategories : readCategories(preferences.categories);
+      const [subs,tasks]=await Promise.all([
+        trackingRows(client,'subscriptions',id), trackingRows(client,'tasks',id),
+      ]);
+      if (stale() || !stillOwner(id)) return;
+      const changed=marker && marker!==get().resetRevisions[id];
+      get().acceptSession(auth.data.user);
+      set({
+        ...(changed ? resetFields(get(),id,marker) : {}),
+        ...(legacy && !awaitingUpgrade && !marker ? restoredPreferences(get(),legacy) : {}),
+        ...((legacy && !awaitingUpgrade) || (pending && pending.expires<=Date.now()) ? {pendingPreferences:null} : {}),
+        customCategories,
+        lastSync: Date.now(), subscriptions: subs.map(s => ({ id: s.id, name: s.name, amount: Number(s.amount), currency: s.currency, billingCycle: s.billing_cycle, nextBillingDate: s.next_billing_date, category: s.category, icon: s.icon, description: s.description, isPaid: s.is_paid, paidDate: s.paid_date, reminderDays: s.reminder_days, reminderMonths: s.reminder_months, reminderDate: s.reminder_date, anchorDay: s.anchor_day })),
+        tasks: tasks.map(t => ({ id: t.id, title: t.title, dueDate: t.due_date, isCompleted: t.is_completed, priority: t.priority, type: 'life', isRecurring: t.is_recurring, recurringMonths: t.recurring_months, reminderDays: t.reminder_days, reminderMonths: t.reminder_months, reminderDate: t.reminder_date, anchorDay: t.anchor_day })),
+      });
+      await rebuildReminders();
+      void Promise.resolve(client.from('tracking_history').select('id',{head:true,count:'exact'}).eq('kind','task').eq('user_id',id))
+        .then(({count})=>{if(!stale() && stillOwner(id) && count && count>=10) get().unlockAchievement('tasks_10');}).catch(()=>{});
+    } catch (error) { if (!stale()) {
+      const last=get().lastSync;
+      Alert.alert(translateUi(get().language,"Could not load. Retry.","Yüklenemedi. Tekrar dene."),last ? translateUi(get().language,"Last sync","Son eşitleme")+' · '+new Date(last).toLocaleString(get().language):'');
+    } }
+  },
+  resetData: (expectedOwner=get().ownerId ?? undefined) => mutate(async () => {
+    const { client, id } = await authenticatedClient();
+    if (!expectedOwner || expectedOwner!==id) throw new Error('SESSION_REQUIRED');
+    const email=get().user?.email.trim().toLowerCase();
+    const { data, error } = await client.rpc('reset_tracking_for_owner',{owner_id:id});
+    if (error) throw error;
+    if (typeof data!=='string' || !data) throw new Error('INVALID_REVISION');
+    await set(resetFields(get(),id,data,email));
+    if(stillOwner(id)) await rebuildReminders();
+  }),
+  setLanguage: async language => { set({ language }); await rebuildReminders(); },
+  setCurrency: async currency => {
+    const owner = get().ownerId; const previous = get().currency; const previousBudget = get().monthlyBudget;
+    if (currency === get().currency) return;
+    try {
+      const { CurrencyService } = await import('../services/currencyService');
+      const monthlyBudget = get().monthlyBudget ? await CurrencyService.convertAmount(get().monthlyBudget, get().currency, currency) : 0;
+      if (owner === get().ownerId && previous === get().currency && previousBudget === get().monthlyBudget) set({ currency, monthlyBudget });
+    } catch {
+      if (get().ownerId===owner) Alert.alert(translateUi(get().language,"Exchange rates are unavailable. Totals are paused to avoid mixing currencies. Your records are safe.","Kur alınamadı. Para birimi değişmedi."));
+    }
+  },
+  setTheme: theme => set({ theme }),
+  toggleTheme: () => set({ theme: get().theme === 'dark' ? 'light' : 'dark' }),
+  setMonthlyBudget: monthlyBudget => { if (Number.isFinite(monthlyBudget) && monthlyBudget >= 0) set({ monthlyBudget }); },
+  toggleBiometric: () => set({ isBiometricEnabled: !get().isBiometricEnabled }),
+  upgradeToPro: async pkg => {
+    const { PurchaseService } = await import('../services/purchaseService');
+    const buyer=get().ownerId;
+    const result = await PurchaseService.purchasePackage(pkg, buyer);
+    if (!buyer || !stillOwner(buyer)) return false;
+    if (!result.success) { if (result.error !== 'USER_CANCELLED') Alert.alert(translateUi(get().language,"An error occurred during purchase. Please try again.","Satın alma işlemi sırasında bir hata oluştu. Tekrar dene.")); return false; }
+    if(get().user) set({user:{...get().user!,isPro:true,proStatus:'pending'}});
+    await get().refreshProStatus();
+    return stillOwner(buyer) && !!get().user?.isPro;
+  },
+  cancelPro: async () => { const { PurchaseService } = await import('../services/purchaseService'); await PurchaseService.manageSubscription(); },
+  refreshProStatus: async () => {
+    const { PurchaseService } = await import('../services/purchaseService');
+    const owner = get().ownerId;
+    if (!owner) return;
+    const { requireSupabaseClient } = await import('../services/supabase');
+    const [store,server] = await Promise.all([
+      PurchaseService.checkProStatus(owner).catch(()=>null),
+      Promise.resolve(requireSupabaseClient().from('premium_access').select('active,expires_at').eq('user_id',owner).maybeSingle())
+        .then(({data,error})=>error ? null : !!data?.active && (!data.expires_at || Date.parse(data.expires_at)>Date.now())).catch(()=>null),
+    ]);
+    const user = get().user;
+    if (!user || !stillOwner(owner)) return;
+    const unknown = (store === null && server === null) || (user.isPro && (server===null || (store===null && PurchaseService.isAvailable())) && !server && !store);
+    const differs = store !== null && server !== null && store !== server;
+    set({user:{...user, isPro: unknown ? user.isPro : !!(store || server),
+      proStatus: unknown ? 'unknown' : differs ? 'pending' : 'verified'} });
+  },
+  restorePurchases: async () => {
+    const { PurchaseService } = await import('../services/purchaseService');
+    const owner = get().ownerId;
+    const isPro = await PurchaseService.restorePurchases(owner);
+    if (!owner || !stillOwner(owner)) throw new Error('SESSION_REQUIRED');
+    await get().refreshProStatus();
+    if (!stillOwner(owner) || !get().user || get().user?.proStatus === 'unknown') throw new Error('STATUS_UNKNOWN');
+    return isPro || !!get().user?.isPro;
+  },
+  setAiInsight: aiInsight => set({ aiInsight }), setAiLoading: aiLoading => set({ aiLoading }),
+  canAskAiFree: () => get().freeAiQuestionResetMonth === new Date().toISOString().slice(0,7) && (get().aiPro === true || get().freeAiQuestionsUsed < FREE_LIMITS.monthlyQuestions),
+  useAiQuestion: () => get().canAskAiFree(), // The server is the only quota authority.
+  addSubscription: sub => mutate(async () => {
+    if (!sub.name.trim() || !Number.isFinite(sub.amount) || sub.amount <= 0 || !Number.isFinite(Date.parse(sub.nextBillingDate))) throw new Error('INVALID_SUBSCRIPTION');
+    if (!canAddSubscription(get().subscriptions.length, !!get().user?.isPro)) throw new Error('LIMIT_REACHED');
+    const { client, id } = await authenticatedClient();
+    const { error } = await client.from('subscriptions').insert(subscriptionRow(sub, id));
+    if (error) throw error;
+    if (stillOwner(id)) set({ subscriptions: [...get().subscriptions, sub] });
+    if (stillOwner(id)) await rebuildReminders(sub.id);
+  }),
+  removeSubscription: id => mutate(async () => {
+    const { client, id: owner } = await authenticatedClient();
+    const { error } = await client.from('subscriptions').delete().eq('id', id).eq('user_id', owner).select('id').single();
+    if (error) throw error;
+    if (stillOwner(owner)) { set({ subscriptions: get().subscriptions.filter(s => s.id !== id) }); get().unlockAchievement('saver'); }
+    await rebuildReminders();
+  }),
+  updateSubscription: (id, updates, original) => oncePerRecord('sub:' + id, async () => {
+    const sub = get().subscriptions.find(s => s.id === id);
+    if (!sub) throw new Error('NOT_FOUND');
+    const base = original ?? sub;
+    if (base.id !== id || base.nextBillingDate !== sub.nextBillingDate) throw new Error('STALE_RECORD');
+    const next = { ...sub, ...updates };
+    if (!next.name.trim() || !Number.isFinite(next.amount) || next.amount <= 0 || !Number.isFinite(Date.parse(next.nextBillingDate))) throw new Error('INVALID_SUBSCRIPTION');
+    const { client, id: owner } = await authenticatedClient();
+    // Compare the displayed version of each edited field in the same UPDATE.
+    const before = subscriptionRow(base, owner);
+    const after = subscriptionRow({ ...base, ...updates }, owner);
+    const editable = ['name','amount','description','category','billing_cycle','next_billing_date',
+      'anchor_day','reminder_days','reminder_months','reminder_date'] as const;
+    const changed = editable.filter(k => before[k] !== after[k]);
+    if (!changed.length) return;
+    const patch = Object.fromEntries(changed.map(k => [k, after[k]]));
+    let query = client.from('subscriptions').update(patch).eq('id', id).eq('user_id', owner)
+      .eq('next_billing_date', base.nextBillingDate);
+    for (const key of changed) {
+      if (key === 'next_billing_date' || key === 'anchor_day') continue;
+      const value = key === 'reminder_days' ? base.reminderDays : before[key];
+      query = value == null ? query.is(key, null) : query.eq(key, value);
+    }
+    const { error } = await query.select('id').single();
+    if (error) throw error;
+    const effective = Object.fromEntries(Object.entries(updates).filter(([key,value]) =>
+      (value ?? null) !== (base[key as keyof Subscription] ?? null)));
+    if (stillOwner(owner)) set({ subscriptions: get().subscriptions.map(s => s.id === id ? {...s, ...effective} : s) });
+    if (stillOwner(owner)) await rebuildReminders(id);
+  }),
+  markSubscriptionPaid: (id, visibleDate = get().subscriptions.find(s => s.id === id)?.nextBillingDate) =>
+    oncePerRecord('sub:' + id, async () => {
+    const sub = get().subscriptions.find(s => s.id === id);
+    if (!sub || sub.nextBillingDate !== visibleDate || sub.isPaid) throw new Error('STALE_RECORD');
+    const { client, id: owner } = await authenticatedClient();
+    const { data, error } = await client.rpc('record_subscription_payment', { subscription_id: id, expected_date: sub.nextBillingDate });
+    if (error) throw error;
+    if (stillOwner(owner)) set({ subscriptions: get().subscriptions.map(s => s.id === id ? { ...s, nextBillingDate: data.next_billing_date, paidDate: data.paid_date, isPaid: false, reminderDate: undefined } : s) });
+    await rebuildReminders();
+  }),
+  addTask: task => mutate(async () => {
+    if (!task.title.trim() || !Number.isFinite(Date.parse(task.dueDate)) || (task.isRecurring && (!Number.isInteger(task.recurringMonths) || task.recurringMonths! < 1 || task.recurringMonths! > 120))) throw new Error('INVALID_TASK');
+    if (!canAddResponsibility(get().tasks.filter(t=>!t.isCompleted).length, !!get().user?.isPro) || (!get().user?.isPro && task.isRecurring)) throw new Error('LIMIT_REACHED');
+    const { client, id } = await authenticatedClient();
+    const { error } = await client.from('tasks').insert(taskRow(task, id));
+    if (error) throw error;
+    if (stillOwner(id)) set({ tasks: [...get().tasks, task] });
+    if (stillOwner(id)) await rebuildReminders(task.id);
+  }),
+  updateTask: (base, next) => oncePerRecord('task:'+base.id, async () => {
+    if (!next.title.trim() || !Number.isFinite(Date.parse(next.dueDate)) || base.id !== next.id) throw new Error('INVALID_TASK');
+    if (next.isRecurring && !base.isRecurring && !get().user?.isPro) throw new Error('LIMIT_REACHED');
+    const {client,id} = await authenticatedClient();
+    const old = taskRow(base,id), row = taskRow(next,id);
+    const {id: _, user_id, ...patch} = row;
+    let query = client.from('tasks').update(patch).eq('user_id',id).eq('id',base.id)
+      .eq('due_date',old.due_date).eq('is_completed',old.is_completed).eq('title',old.title);
+    for (const key of ['is_recurring','recurring_months','reminder_date','reminder_months'] as const) {
+      query = old[key] == null ? query.is(key,null) : query.eq(key,old[key]);
+    }
+    const {error} = await query.select('id').single();
+    if(error) throw error;
+    if(stillOwner(id)) {
+      set({tasks:get().tasks.map(t=>t.id===base.id?next:t)});
+      await rebuildReminders(next.id);
+    }
+  }),
+  toggleTask: (id, visibleDate = get().tasks.find(t => t.id === id)?.dueDate, reopen = false) =>
+    oncePerRecord('task:' + id, async () => {
+    const task = get().tasks.find(t => t.id === id);
+    if (!task || task.dueDate !== visibleDate || task.isCompleted !== reopen) throw new Error('STALE_RECORD');
+    const { client, id: owner } = await authenticatedClient();
+    if (reopen && !canAddResponsibility(get().tasks.filter(t=>!t.isCompleted).length,!!get().user?.isPro)) throw new Error('LIMIT_REACHED');
+    const { data, error } = await client.rpc('complete_tracking_task', { task_id: id, expected_date: task.dueDate, expected_completed: task.isCompleted });
+    if (error) throw error;
+    if (!reopen && stillOwner(owner)) {
+      void Promise.resolve(client.from('tracking_history').select('id',{count:'exact',head:true}).eq('user_id',owner).eq('kind','task'))
+        .then(({count})=>{if(stillOwner(owner) && count && count>=10) get().unlockAchievement('tasks_10');}).catch(()=>{});
+    }
+    if (stillOwner(owner)) set({ tasks: get().tasks.map(t => t.id === id ? { ...t, dueDate: data.due_date, isCompleted: data.is_completed, reminderDate: data.reminder_date } : t) });
+    await rebuildReminders();
+  }),
+  deleteTask: id => mutate(async () => {
+    const { client, id: owner } = await authenticatedClient();
+    const { error } = await client.from('tasks').delete().eq('id', id).eq('user_id', owner).select('id').single();
+    if (error) throw error;
+    if (stillOwner(owner)) set({ tasks: get().tasks.filter(t => t.id !== id) });
+    await rebuildReminders();
+  }),
+  addCustomCategory: changeCategory,
+  removeCustomCategory: name=>changeCategory(name),
+  setNotificationsEnabled: async enabled => {
+    const { NotificationService } = await import('../services/notificationService');
+    if (enabled && !await NotificationService.requestPermissions().catch(() => false)) { set({notificationsEnabled:false}); Alert.alert(translateUi(get().language, "Notifications are unavailable or permission was denied.", "Bildirim izni yok veya bu ortam desteklenmiyor.")); return; }
+    set({ notificationsEnabled: enabled }); await rebuildReminders();
+  },
+  setNotificationTime: async notificationTime => { if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(notificationTime)) return; set({ notificationTime }); await rebuildReminders(); },
+  recordLogin: () => {
+    const today = dayKey(); const last = get().lastLoginDate;
+    if (last === today) return;
+    const count = last && dayDifference(last, today) === 1 ? get().streakCount + 1 : 1;
+    set({ lastLoginDate: today, streakCount: count, longestStreak: Math.max(count, get().longestStreak) });
+  },
+  unlockAchievement: id => { if (!get().achievements.includes(id)) set({ achievements: [...get().achievements, id] }); },
+}), {
+  name: 'luxtra-storage', storage, version: 3,
+  migrate: async (persisted: unknown,version) => {
+    const saved = persisted && typeof persisted === 'object' ? persisted as Partial<ReturnType<typeof persistedFields>> : {};
+    if(version===2){
+      const raw=await AsyncStorage.getItem(backupKey);
+      let pendingPreferences:PendingPreferences=null;
+      if(raw){
+        try { pendingPreferences=stagePreferences(JSON.parse(raw),CURRENCIES); }
+        catch { console.warn('Invalid legacy backup.'); }
+      }
+      return {...saved,pendingPreferences};
+    }
+    return {
+      pendingPreferences:stagePreferences(saved,CURRENCIES),
+      language:saved.language && ['en','tr','es','de','fr','it','pt','ar'].includes(saved.language) ? saved.language : 'tr',
+      theme:saved.theme && ['dark','light','ocean','burgundy','forest','sunrise','cosmos'].includes(saved.theme) ? saved.theme : 'dark',
+      notificationsEnabled:typeof saved.notificationsEnabled==='boolean' ? saved.notificationsEnabled : null,
+      notificationTime:saved.notificationTime && /^([01]\d|2[0-3]):[0-5]\d$/.test(saved.notificationTime) ? saved.notificationTime : '09:00',
+      isBiometricEnabled:saved.isBiometricEnabled===true,
+    };
+  },
+  merge:(stored,current)=>{
+    const saved=stored as Partial<ReturnType<typeof persistedFields>> | undefined;
+    const pending=saved?.pendingPreferences;
+    return {...current,...saved,pendingPreferences:pending && pending.expires>Date.now() ? pending : null};
+  },
+  partialize: persistedFields,
+  onRehydrateStorage: () => {
+    storageFailed=false;
+    return (_state,error)=>{
+      storageFailed=!!error;
+      if(error) console.warn('Storage load failed',error);
+      else retireBackup=true;
+      useStore.setState({hasHydrated:!error,storageFailed});
+    };
+  },
+}));

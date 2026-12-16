@@ -1,117 +1,79 @@
-import { TrendingUp } from 'lucide-react-native';
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { ThemeColors } from '../../store/theme';
-import { SUB_CATEGORIES } from '../../store/useStore';
+import {useState} from 'react';
+import {Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {LinearGradient} from 'expo-linear-gradient';
+import {Pencil,Wallet} from 'lucide-react-native';
+import {useThemeColors} from '../../store/theme';
+import {useStore} from '../../store/useStore';
+import {translations} from '../../store/translations';
+import {uiText} from '../../store/uiText';
+import {action,icon,panel,radius,space,type} from '../../store/design';
+import {parseBudget} from '../../utils/dates';
+import {money} from '../../utils/overview';
+import type {summarize} from '../../utils/spending';
 
-interface SummaryCardProps {
-    totalAll: number;
-    annualized: number;
-    monthlyBudget: number;
-    isPro: boolean;
-    currencySymbol: string;
-    labels: {
-        monthlyTotal: string;
-        perYear: string;
-        budget: string;
-    };
-    colors: ThemeColors;
-    subscriptions: any[];
-    categories: [string, { total: number; count: number }][];
-}
-
-export const SummaryCard = ({
-    totalAll,
-    annualized,
-    monthlyBudget,
-    isPro,
-    currencySymbol,
-    labels,
-    colors,
-    subscriptions,
-    categories,
-}: SummaryCardProps) => {
-    return (
-        <View style={[s.spendCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-            <View style={s.spendAmountRow}>
-                <View>
-                    <Text style={[s.spendLabel, { color: colors.subtle }]}>{labels.monthlyTotal}</Text>
-                    <Text style={[s.spendAmount, { color: colors.offWhite }]}>{currencySymbol}{totalAll.toFixed(2)}</Text>
-                </View>
-                <View style={s.spendRight}>
-                    <Text style={[s.spendLabel, { color: colors.subtle }]}>{labels.perYear}</Text>
-                    <Text style={[s.spendAnnual, { color: colors.muted }]}>{currencySymbol}{annualized.toFixed(0)}</Text>
-                </View>
-            </View>
-
-            {monthlyBudget > 0 && (
-                <View style={s.budgetRow}>
-                    <View style={[s.budgetBar, { backgroundColor: colors.cardBorder }]}>
-                        <View style={[s.budgetFill, {
-                            width: `${Math.min((totalAll / monthlyBudget) * 100, 100)}%`,
-                            backgroundColor: totalAll > monthlyBudget ? colors.red : colors.emerald,
-                        }]} />
-                    </View>
-                    <Text style={[s.budgetLabel, { color: totalAll > monthlyBudget ? colors.red : colors.subtle }]}>
-                        {currencySymbol}{totalAll.toFixed(0)} / {currencySymbol}{monthlyBudget.toFixed(0)}
-                    </Text>
-                </View>
-            )}
-
-            <View style={[s.barContainer, { backgroundColor: colors.cardBorder }]}>
-                {subscriptions.map((sub, i) => {
-                    const cat = SUB_CATEGORIES[sub.category] ?? SUB_CATEGORIES.General;
-                    const monthlyAmt = sub.billingCycle === 'yearly' ? sub.amount / 12 : sub.amount;
-                    const pct = totalAll > 0 ? (monthlyAmt / totalAll) * 100 : 0;
-                    return (
-                        <View key={sub.id} style={[s.barSegment, {
-                            width: `${Math.max(pct, 2)}%`,
-                            backgroundColor: cat.colors[0],
-                            borderTopLeftRadius: i === 0 ? 6 : 0,
-                            borderBottomLeftRadius: i === 0 ? 6 : 0,
-                            borderTopRightRadius: i === subscriptions.length - 1 ? 6 : 0,
-                            borderBottomRightRadius: i === subscriptions.length - 1 ? 6 : 0,
-                        }]} />
-                    );
-                })}
-            </View>
-
-            <View style={s.catRow}>
-                {categories.map(([cat, data]) => {
-                    const catConfig = SUB_CATEGORIES[cat] ?? SUB_CATEGORIES.General;
-                    return (
-                        <View key={cat} style={[s.catPill, { backgroundColor: colors.cardBorder }]}>
-                            <View style={[s.catDot, { backgroundColor: catConfig.colors[0] }]} />
-                            <Text style={[s.catText, { color: colors.muted }]}>{catConfig.emoji} {cat}</Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                <Text style={[s.catAmount, { color: colors.offWhite }]}>{currencySymbol}{data.total.toFixed(0)}</Text>
-                                <TrendingUp size={10} color={data.total > 500 ? colors.red : colors.emerald} />
-                            </View>
-                        </View>
-                    );
-                })}
-            </View>
+export function SummaryCard({summary}:{summary:ReturnType<typeof summarize>}) {
+  const {language,currency,monthlyBudget:budget,setMonthlyBudget}=useStore();
+  const c=useThemeColors(),t=translations[language];
+  const [draft,setDraft]=useState<string|null>(null);
+  const [error,setError]=useState(false);
+  const format=(amount:number)=>money(amount,currency,language);
+  const {average,annual,due,count}=summary;
+  const ratio=budget?average/budget:0;
+  const accent=ratio>1?c.red:c.emerald;
+  const primary=action(c,'primary');
+  const save=()=>{
+    const value=parseBudget(draft??'');
+    if(value===null || value<=0){setError(true);return;}
+    setMonthlyBudget(value);setDraft(null);
+  };
+  return <View style={{gap:space.md}}>
+    <LinearGradient colors={[c.emerald+'20',c.emerald+'04']} start={{x:1,y:0}} end={{x:0,y:1}}
+      style={[panel(c),{borderRadius:radius.feature,padding:space.page,borderColor:c.emerald+'40',gap:space.sm}]}>
+      <View style={{flexDirection:'row',alignItems:'center',gap:space.sm}}>
+        <Wallet {...icon} color={c.emerald}/>
+        <Text style={[type.body,{color:c.offWhite,flex:1}]}>{uiText('Due this month','Bu ay ödenecek')}</Text>
+        <Text style={[type.small,{color:c.muted,flexShrink:1}]}>{uiText('Payments due: {0}','{0} ödeme bekliyor',[count])}</Text>
+      </View>
+      <Text adjustsFontSizeToFit numberOfLines={1} style={[type.amount,{color:c.offWhite}]}>{format(due)}</Text>
+      <View style={{flexDirection:'row',flexWrap:'wrap',borderTopWidth:1,borderColor:c.cardBorder,paddingTop:space.md,marginTop:space.xs,gap:space.md}}>
+        {[[uiText('Monthly average','Aylık ortalama'),format(average)],[uiText('Annual cost','Yıllık maliyet'),format(annual)]].map(([title,value])=>
+          <View key={title} style={{flexGrow:1,flexBasis:124,gap:space.xs}}>
+            <Text style={[type.small,{color:c.muted}]}>{title}</Text>
+            <Text style={[type.value,{color:c.offWhite}]}>{value}</Text>
+          </View>)}
+      </View>
+    </LinearGradient>
+    <View style={[panel(c),{gap:space.sm,paddingVertical:space.md}]}>
+      <TouchableOpacity accessibilityRole="button" onPress={()=>{setError(false);setDraft(draft===null?(budget?String(budget):''):null)}}
+        style={{flexDirection:'row',gap:space.sm,minHeight:48,alignItems:'center'}}>
+        <Text style={[type.button,{flex:1,color:c.offWhite}]}>{budget?t.settings.budget:t.settings.setBudget}</Text>
+        {budget>0 && <Text style={[type.value,{color:accent}]}>{ratio.toLocaleString(language,{style:'percent',maximumFractionDigits:1})}</Text>}
+        <Pencil size={17} color={c.emerald}/>
+      </TouchableOpacity>
+      {budget>0 && <>
+        <View style={{height:7,borderRadius:6,backgroundColor:c.cardBorder}}>
+          <View style={{height:7,borderRadius:6,backgroundColor:accent,width:`${Math.min(100,ratio*100)}%`}}/>
         </View>
-    );
-};
-
-const s = StyleSheet.create({
-    spendCard: { borderRadius: 20, padding: 22, marginBottom: 20, borderWidth: 1 },
-    spendAmountRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
-    spendLabel: { fontSize: 12, fontWeight: '600', marginBottom: 4 },
-    spendAmount: { fontSize: 32, fontWeight: '700', letterSpacing: -1 },
-    spendRight: { alignItems: 'flex-end' },
-    spendAnnual: { fontSize: 20, fontWeight: '700', letterSpacing: -0.5 },
-    budgetRow: { marginBottom: 14 },
-    budgetBar: { height: 6, borderRadius: 4, overflow: 'hidden', marginBottom: 4 },
-    budgetFill: { height: '100%', borderRadius: 4 },
-    budgetLabel: { fontSize: 11, fontWeight: '600' },
-    barContainer: { height: 10, flexDirection: 'row', borderRadius: 6, overflow: 'hidden', marginBottom: 16 },
-    barSegment: { height: '100%' },
-    catRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    catPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, gap: 6 },
-    catDot: { width: 8, height: 8, borderRadius: 4 },
-    catText: { fontSize: 11, fontWeight: '600' },
-    catAmount: { fontSize: 11, fontWeight: '700' },
-});
-
+        <View style={{flexDirection:'row',justifyContent:'space-between',flexWrap:'wrap',gap:space.xs}}>
+          <Text style={[type.small,type.numeric,{color:c.muted}]}>{format(average)} / {format(budget)}</Text>
+          <Text style={[type.small,type.numeric,{color:accent}]}>{ratio>1?t.home.overBudget+' · '+format(average-budget):format(budget-average)+' '+t.home.remaining}</Text>
+        </View>
+      </>}
+      {draft!==null && <>
+        <TextInput accessibilityLabel={t.settings.budget+' '+currency} value={draft} keyboardType="decimal-pad"
+          onChangeText={v=>{setDraft(v);setError(false)}} placeholder={currency+' · '+t.settings.budgetPlaceholder}
+          placeholderTextColor={c.muted} style={[type.value,{color:c.offWhite,backgroundColor:c.inputBg,borderRadius:12,padding:14}]}/>
+        {error && <Text style={{color:c.red}}>{uiText('Enter a valid budget.','Geçerli bir bütçe gir.')}</Text>}
+        <View style={{flexDirection:'row',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+          <TouchableOpacity accessibilityRole="button" style={[primary.surface,{flexGrow:1}]} onPress={save}>
+            <Text style={[type.button,{color:primary.ink}]}>{t.common.save}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" style={{minHeight:48,justifyContent:'center'}} onPress={()=>setDraft(null)}><Text style={{color:c.muted}}>{t.common.cancel}</Text></TouchableOpacity>
+          {budget>0 && <TouchableOpacity accessibilityRole="button" style={{minHeight:48,justifyContent:'center'}} onPress={()=>{setMonthlyBudget(0);setDraft(null)}}>
+            <Text style={{color:c.red}}>{uiText('Remove budget','Bütçeyi kaldır')}</Text>
+          </TouchableOpacity>}
+        </View>
+      </>}
+    </View>
+  </View>;
+}

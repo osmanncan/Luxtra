@@ -1,10 +1,15 @@
-import * as FileSystem from 'expo-file-system';
+import {AdPrivacyOptions} from '../../src/components/AdBanner';
+import {shareReport} from '../../src/services/reportService';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {action,icon,radius,type} from '../../src/store/design';
+import {money} from '../../src/utils/overview';
+import { uiText } from '../../src/store/uiText';
+import Constants from 'expo-constants';
 import * as Haptics from 'expo-haptics';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { useRouter } from 'expo-router';
-import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import {
-  AlertTriangle,
+  AlertTriangle, CalendarDays, History, FileText, Check,
   Bell,
   BellOff,
   Brain,
@@ -25,12 +30,12 @@ import {
   User,
   Wallet
 } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
+import { parseBudget } from '../../src/utils/dates';
+import { useEffect, useState } from 'react';
 import {
   Alert,
-  Platform,
+  Modal,
   ScrollView,
-  Share,
   StatusBar,
   StyleSheet,
   Text,
@@ -44,8 +49,9 @@ import { CURRENCIES, useStore } from '../../src/store/useStore';
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const insets=useSafeAreaInsets();
   const {
-    user, language, setLanguage, theme, toggleTheme,
+    user, language, setLanguage, theme,
     subscriptions, tasks, logout, currency, setCurrency,
     monthlyBudget, setMonthlyBudget,
     isBiometricEnabled, toggleBiometric,
@@ -54,8 +60,7 @@ export default function SettingsScreen() {
     unlockAchievement, achievements,
   } = useStore();
   const c = useThemeColors();
-  const t = (translations as any)[language].settings;
-  const isTR = language === 'tr';
+  const t = (translations)[language].settings;
   const isPro = user?.isPro ?? false;
   const curr = CURRENCIES[currency as keyof typeof CURRENCIES] || CURRENCIES.TRY;
 
@@ -73,82 +78,86 @@ export default function SettingsScreen() {
 
   const handleSignOut = () => {
     Alert.alert(t.signOut, t.signOutConfirm, [
-      { text: isTR ? 'İptal' : 'Cancel', style: 'cancel' },
+      { text: uiText("Cancel", "İptal"), style: 'cancel' },
       { text: t.signOut, style: 'destructive', onPress: () => { logout(); } },
     ]);
   };
 
+  useEffect(() => {
+    setShowBudgetInput(false);
+    setBudgetInput(String(monthlyBudget));
+  }, [currency, monthlyBudget, user?.id]);
+
   const handleBudgetSave = () => {
-    const amount = parseFloat(budgetInput);
-    if (!isNaN(amount) && amount >= 0) {
-      setMonthlyBudget(amount);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setShowBudgetInput(false);
+    const amount = parseBudget(budgetInput);
+    if (amount === null) {
+      Alert.alert(uiText("Error", "Hata"), uiText("Please enter an amount", "Lütfen tutar girin"));
+      return;
     }
-  };
-
-  const currencyOptions = Object.keys(CURRENCIES);
-
-  const cycleCurrency = () => {
-    const idx = currencyOptions.indexOf(currency);
-    const next = currencyOptions[(idx + 1) % currencyOptions.length];
-    setCurrency(next);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setMonthlyBudget(amount);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setShowBudgetInput(false);
   };
 
   const handleExportData = async () => {
-    try {
-      tap();
-      const csvContent = "Type,Name,Amount,Category,Date\n" +
-        subscriptions.map(s => `Subscription,${s.name},${s.amount},${s.category},${s.nextBillingDate}`).join('\n') + "\n" +
-        tasks.map(t => `Task,${t.title},,${t.type},${t.dueDate}`).join('\n');
-
-      const fileUri = (FileSystem as any).documentDirectory ? (FileSystem as any).documentDirectory + 'Luxtra_Data.csv' : '';
-      if (!fileUri) return;
-      await FileSystem.writeAsStringAsync(fileUri, csvContent, { encoding: (FileSystem as any).EncodingType?.UTF8 || 'utf8' });
-
-      if (await isAvailableAsync()) {
-        await shareAsync(fileUri);
-      } else {
-        Alert.alert("Error", "Sharing is not available on this device");
-      }
-    } catch (e) {
-      console.error(e);
-      Alert.alert("Error", "Failed to export data");
-    }
+    if (!isPro) { router.push('/modal'); return; }
+    const exportFile = async (format: 'csv' | 'pdf', includeHistory:boolean) => {
+      try {
+        if(user?.id) await shareReport(user.id,format,includeHistory);
+      } catch (e) { Alert.alert(uiText("Export failed", "Dışa aktarma başarısız"), e instanceof Error ? e.message : String(e)); }
+    };
+    const chooseFormat=(includeHistory:boolean)=>Alert.alert(uiText("Report format", "Rapor biçimi"), '', [
+      { text: 'PDF', onPress: () => void exportFile('pdf',includeHistory) },
+      { text: 'CSV', onPress: () => void exportFile('csv',includeHistory) },
+      { text: uiText("Cancel", "İptal"), style: 'cancel' },
+    ]);
+    Alert.alert(uiText("Activity history","İşlem geçmişi"),'',[
+      {text:uiText('Current records','Güncel kayıtlar'),onPress:()=>chooseFormat(false)},
+      {text:uiText('Include history','Geçmişi dahil et'),onPress:()=>chooseFormat(true)},
+      {text:uiText('Cancel','İptal'),style:'cancel'}
+    ]);
   };
 
-  const handleReferral = async () => {
-    try {
-      tap();
-      const message = isTR
-        ? "Hayatını düzenlemek için Luxtra'yı denemelisin! Bu kodla kaydol: LUXTRA2026"
-        : "You should try Luxtra to organize your life! Use my code: LUXTRA2026";
-      await Share.share({ message });
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const tap = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  type Option = {text:string; selected?:boolean; onPress?:()=>void; style?:string};
+  const [picker, setPicker] = useState<{title:string; options:Option[]} | null>(null);
+  const selectOption = (title:string, options:Option[]) => setPicker({title,options});
+  const shortcuts=[
+    {label:uiText("PDF / CSV report","PDF / CSV raporu"),Icon:FileText,run:handleExportData},
+    {label:uiText("Calendar & filters","Takvim ve filtreler"),Icon:CalendarDays,run:()=>router.push('/calendar')},
+    {label:uiText("Activity history","İşlem geçmişi"),Icon:History,run:()=>router.push('/history')},
+  ];
 
   return (
-    <View style={[s.container, { backgroundColor: c.base }]}>
+    <View style={[s.container, { backgroundColor: c.base,paddingTop:insets.top+12 }]}>
+      <Modal transparent visible={!!picker} onRequestClose={() => setPicker(null)}>
+        <View style={{flex:1, backgroundColor:'#0008', justifyContent:'center', padding:24}}>
+          <View style={[s.card,{backgroundColor:c.card,borderColor:c.cardBorder,maxHeight:'80%'}]}>
+            <Text style={[s.settingText,{color:c.offWhite,padding:16,flex:undefined}]}>{picker?.title}</Text>
+            <ScrollView>
+              {picker?.options.map(option => (
+                <TouchableOpacity key={option.text} accessibilityRole="button" accessibilityState={{selected:option.selected}} style={s.settingRow}
+                  onPress={() => {setPicker(null);option.onPress?.();}}>
+                  <Text style={[s.settingText,{color:option.selected?c.emerald:option.style==='cancel'?c.muted:c.offWhite}]}>{option.text}</Text>
+                  {option.selected&&<Check {...icon} color={c.emerald}/>}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
       <StatusBar barStyle={c.statusBarStyle} />
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 140 }}>
-        {}
-        <Text style={[s.title, { color: c.offWhite }]}>{t.settingsTitle}</Text>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{width:"100%",maxWidth:680,alignSelf:"center",paddingBottom:insets.bottom+110}}>
+        <Text style={[type.title,s.title, { color: c.offWhite }]}>{t.settingsTitle}</Text>
 
-        {}
         <View style={[s.card, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={s.accountRow}
             activeOpacity={0.7}
-            onPress={() => { tap(); router.push('/edit-profile' as any); }}
+            onPress={() => { router.push('/edit-profile'); }}
           >
             <View style={[s.avatar, { backgroundColor: c.emerald + '20' }]}>
-              <Text style={{ fontSize: 22 }}>
+              <Text style={{ fontSize:22,fontWeight:"700",color:c.emerald }}>
                 {user?.name?.charAt(0)?.toUpperCase() || '?'}
               </Text>
             </View>
@@ -156,7 +165,7 @@ export default function SettingsScreen() {
               <Text style={[s.name, { color: c.offWhite }]}>{user?.name || 'User'}</Text>
               <Text style={[s.email, { color: c.subtle }]}>{user?.email || ''}</Text>
             </View>
-            {isPro && (
+            {isPro && user?.proStatus==='verified' && (
               <View style={[s.proBadge, { backgroundColor: c.emerald + '18' }]}>
                 <Text style={[s.proText, { color: c.emerald }]}>PRO</Text>
               </View>
@@ -164,7 +173,7 @@ export default function SettingsScreen() {
             <ChevronRight size={18} color={c.dim} />
           </TouchableOpacity>
 
-          {}
+            {user?.proStatus!=='verified' && <TouchableOpacity accessibilityRole="button" style={{minHeight:44,justifyContent:"center",paddingHorizontal:18}} onPress={()=>void useStore.getState().refreshProStatus()}><Text style={{color:c.muted}}>{uiText("Checking membership","Üyelik kontrol ediliyor")}</Text></TouchableOpacity>}
           <View style={[s.statsRow, { borderTopColor: c.cardBorder }]}>
             <View style={s.stat}>
               <Text style={[s.statNum, { color: c.offWhite }]}>{subscriptions.length}</Text>
@@ -178,12 +187,21 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {}
-        {!isPro && (
-          <TouchableOpacity
+        <View style={[s.card,{backgroundColor:c.card,borderColor:c.cardBorder}]}>
+          {shortcuts.map(({Icon,label,run},index)=>
+            <TouchableOpacity key={label} accessibilityRole="button" onPress={run}
+              style={[s.settingRow,index>0&&{borderTopWidth:1,borderTopColor:c.cardBorder}]}>
+              <Icon {...icon} color={c.emerald}/>
+              <Text style={[s.settingText,{color:c.offWhite}]}>{label}</Text>
+              <ChevronRight size={16} color={c.dim}/>
+            </TouchableOpacity>)}
+        </View>
+
+        {!isPro && user?.proStatus==='verified' && (
+          <TouchableOpacity accessibilityRole="button"
             style={[s.proCard, { backgroundColor: c.emerald + '10', borderColor: c.emerald + '25' }]}
             activeOpacity={0.8}
-            onPress={() => { tap(); router.push('/modal' as any); }}
+            onPress={() => { router.push('/modal'); }}
           >
             <Shield size={20} color={c.emerald} />
             <View style={{ flex: 1 }}>
@@ -194,27 +212,23 @@ export default function SettingsScreen() {
           </TouchableOpacity>
         )}
 
-        {}
         <Text style={[s.sectionLabel, { color: c.subtle }]}>{t.appSettings}</Text>
         <View style={[s.card, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-          {}
-          <TouchableOpacity style={s.settingRow} onPress={() => {
-            tap();
+          <TouchableOpacity accessibilityRole="button" style={s.settingRow} onPress={() => {
+
             const langs: Array<'en' | 'tr' | 'es' | 'de' | 'fr' | 'it' | 'pt' | 'ar'> = ['en', 'tr', 'es', 'de', 'fr', 'it', 'pt', 'ar'];
             const labels: Record<string, string> = {
               en: 'English', tr: 'Türkçe', es: 'Español', de: 'Deutsch',
               fr: 'Français', it: 'Italiano', pt: 'Português', ar: 'العربية'
             };
 
-            Alert.alert(
-              isTR ? 'Dil Seçin' : 'Select Language',
-              '',
+            selectOption(uiText("Select Language", "Dil Seçin"),
               [
                 ...langs.map(l => ({
-                  text: labels[l],
-                  onPress: () => { setLanguage(l); tap(); if (!achievements.includes('globe')) unlockAchievement('globe'); }
+                  text: labels[l], selected:language===l,
+                  onPress: () => { setLanguage(l);  if (!achievements.includes('globe')) unlockAchievement('globe'); }
                 })),
-                { text: isTR ? 'İptal' : 'Cancel', style: 'cancel' }
+                { text: uiText("Cancel", "İptal"), style: 'cancel' }
               ]
             );
           }}>
@@ -235,21 +249,18 @@ export default function SettingsScreen() {
             <ChevronRight size={16} color={c.dim} />
           </TouchableOpacity>
 
-          {}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={[s.settingRow, { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}
             onPress={() => {
-              tap();
+
               const options = Object.keys(CURRENCIES);
-              Alert.alert(
-                isTR ? 'Para Birimi Seçin' : 'Select Currency',
-                '',
+              selectOption(uiText("Select Currency", "Para Birimi Seçin"),
                 [
-                  ...options.slice(0, 8).map(currKey => ({
-                    text: `${CURRENCIES[currKey].symbol} ${currKey}`,
-                    onPress: () => { setCurrency(currKey); tap(); }
+                  ...options.map(currKey => ({
+                    selected:currency===currKey, text: `${CURRENCIES[currKey].symbol} ${currKey}`,
+                    onPress: () => { setCurrency(currKey); }
                   })),
-                  { text: isTR ? 'Vazgeç' : 'Cancel', style: 'cancel' }
+                  { text: uiText("Cancel", "Vazgeç"), style: 'cancel' }
                 ]
               );
             }}
@@ -262,14 +273,13 @@ export default function SettingsScreen() {
             <ChevronRight size={16} color={c.dim} />
           </TouchableOpacity>
 
-          {}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={[s.settingRow, { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}
             onPress={() => {
-              tap();
-              const themes: Array<{ id: string, name: string, isPro: boolean }> = [
-                { id: 'light', name: isTR ? 'Aydınlık' : 'Light', isPro: false },
-                { id: 'dark', name: isTR ? 'Karanlık' : 'Dark', isPro: false },
+
+              const themes: Array<{ id: import('../../src/store/useStore').ThemeMode, name: string, isPro: boolean }> = [
+                { id: 'light', name: uiText("Light", "Aydınlık"), isPro: false },
+                { id: 'dark', name: uiText("Dark", "Karanlık"), isPro: false },
                 { id: 'ocean', name: 'Ocean Blue', isPro: true },
                 { id: 'burgundy', name: 'Burgundy Elite', isPro: true },
                 { id: 'forest', name: 'Forest', isPro: true },
@@ -277,22 +287,20 @@ export default function SettingsScreen() {
                 { id: 'cosmos', name: 'Cosmos', isPro: true },
               ];
 
-              Alert.alert(
-                isTR ? 'Tema Seçin' : 'Select Theme',
-                '',
+              selectOption(uiText("Select Theme", "Tema Seçin"),
                 [
                   ...themes.map(th => ({
-                    text: `${th.name} ${th.isPro && !isPro ? '(Pro 🔒)' : ''}`,
+                    selected:theme===th.id, text: `${th.name} ${th.isPro && !isPro ? '(Pro 🔒)' : ''}`,
                     onPress: () => {
                       if (th.isPro && !isPro) {
-                        router.push('/modal' as any);
+                        router.push('/modal');
                       } else {
-                        useStore.getState().setTheme(th.id as any);
+                        useStore.getState().setTheme(th.id);
                       }
-                      tap();
+
                     }
                   })),
-                  { text: isTR ? 'İptal' : 'Cancel', style: 'cancel' }
+                  { text: uiText("Cancel", "İptal"), style: 'cancel' }
                 ]
               );
             }}>
@@ -306,11 +314,11 @@ export default function SettingsScreen() {
             <ChevronRight size={16} color={c.dim} />
           </TouchableOpacity>
 
-          {}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={[s.settingRow, { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}
             onPress={() => {
-              tap();
+
+              setBudgetInput(String(monthlyBudget));
               setShowBudgetInput(!showBudgetInput);
             }}
           >
@@ -318,89 +326,80 @@ export default function SettingsScreen() {
               <CreditCard size={18} color={c.emerald} />
             </View>
             <Text style={[s.settingText, { color: c.offWhite }]}>{t.budget}</Text>
-            {!isPro ? (
-              <Text style={[s.settingValue, { color: c.amber }]}>🔒 Pro</Text>
-            ) : (
-              <Text style={[s.settingValue, { color: c.muted }]}>
-                {monthlyBudget > 0 ? `${curr.symbol}${monthlyBudget.toFixed(0)}` : (isTR ? 'Belirle' : 'Set')}
-              </Text>
-            )}
+            <Text style={[s.settingValue, { color: c.muted }]}>{monthlyBudget > 0 ? money(monthlyBudget,currency,language) : uiText('Set', 'Belirle')}</Text>
             <ChevronRight size={16} color={c.dim} />
           </TouchableOpacity>
 
           {showBudgetInput && (
             <View style={[s.budgetInputRow, { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}>
-              <TextInput
+              <TextInput accessibilityLabel={t.budgetPlaceholder}
                 style={[s.budgetInput, { backgroundColor: c.sectionBg, color: c.offWhite, borderColor: c.cardBorder }]}
                 placeholder={t.budgetPlaceholder}
                 placeholderTextColor={c.dim}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
                 value={budgetInput}
                 onChangeText={setBudgetInput}
               />
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 style={[s.budgetSaveBtn, { backgroundColor: c.emerald }]}
                 onPress={handleBudgetSave}
               >
-                <Text style={s.budgetSaveTxt}>{t.setBudget}</Text>
+                <Text style={[s.budgetSaveTxt,{color:action(c,'primary').ink}]}>{t.setBudget}</Text>
               </TouchableOpacity>
             </View>
           )}
         </View>
 
-        {}
         <Text style={[s.sectionLabel, { color: c.subtle }]}>
-          {isTR ? 'HIZLI ERİŞİM' : 'QUICK ACCESS'}
+          {uiText("QUICK ACCESS", "HIZLI ERİŞİM")}
         </Text>
         <View style={[s.card, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-          {}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={s.settingRow}
             onPress={() => {
-              tap();
-              if (!isPro) { router.push('/modal' as any); return; }
-              router.push('/ai-insights' as any);
+
+              router.push('/ai-insights');
             }}
           >
             <View style={[s.settingIcon, { backgroundColor: c.emerald + '15' }]}>
               <Brain size={18} color={c.emerald} />
             </View>
             <Text style={[s.settingText, { color: c.offWhite }]}>
-              {isTR ? 'AI Önerileri' : 'AI Insights'}
+              {uiText("AI Insights", "AI Önerileri")}
             </Text>
-            {!isPro && <Text style={[s.settingValue, { color: c.amber }]}>🔒 Pro</Text>}
+            {!isPro && <Text style={[s.settingValue, { color: c.amber }]}>{uiText("AI Insights (3/month)", "Ayda 3 soru")}</Text>}
             <ChevronRight size={16} color={c.dim} />
           </TouchableOpacity>
 
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={s.settingRow}
-            onPress={() => { tap(); router.push('/manage-categories' as any); }}
+            onPress={() => { router.push('/manage-categories'); }}
           >
             <View style={[s.settingIcon, { backgroundColor: c.purple + '15' }]}>
               <Layers size={18} color={c.purple} />
             </View>
             <Text style={[s.settingText, { color: c.offWhite }]}>
-              {isTR ? 'Kategorileri Yönet' : 'Manage Categories'}
+              {uiText("Manage Categories", "Kategorileri Yönet")}
             </Text>
             <ChevronRight size={16} color={c.dim} />
           </TouchableOpacity>
 
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={[s.settingRow, { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}
-            onPress={() => { tap(); router.push('/achievements' as any); }}
+            onPress={() => { router.push('/achievements'); }}
           >
             <View style={[s.settingIcon, { backgroundColor: c.amber + '15' }]}>
               <Text style={{ fontSize: 16 }}>🏆</Text>
             </View>
             <Text style={[s.settingText, { color: c.offWhite }]}>
-              {isTR ? 'Başarımlar' : 'Achievements'}
+              {uiText("Achievements", "Başarımlar")}
             </Text>
             <ChevronRight size={16} color={c.dim} />
           </TouchableOpacity>
 
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={[s.settingRow, { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}
-            onPress={() => { tap(); router.push('/edit-profile' as any); }}
+            onPress={() => { router.push('/edit-profile'); }}
           >
             <View style={[s.settingIcon, { backgroundColor: c.blue + '15' }]}>
               <User size={18} color={c.blue} />
@@ -410,42 +409,41 @@ export default function SettingsScreen() {
           </TouchableOpacity>
 
           {isPro && (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={[s.settingRow, { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}
-              onPress={() => { tap(); router.push('/modal' as any); }}
+              onPress={() => { router.push('/modal'); }}
             >
               <View style={[s.settingIcon, { backgroundColor: c.purple + '15' }]}>
                 <Palette size={18} color={c.purple} />
               </View>
               <Text style={[s.settingText, { color: c.offWhite }]}>
-                {isTR ? 'Pro Yönetimi' : 'Manage Pro'}
+                {uiText("Manage Pro", "Pro Yönetimi")}
               </Text>
               <ChevronRight size={16} color={c.dim} />
             </TouchableOpacity>
           )}
-          {!isPro && (
-            <TouchableOpacity
+          {!isPro && user?.proStatus==='verified' && (
+            <TouchableOpacity accessibilityRole="button"
               style={s.settingRow}
-              onPress={() => { tap(); router.push('/modal' as any); }}
+              onPress={() => { router.push('/modal'); }}
             >
               <View style={[s.settingIcon, { backgroundColor: c.amber + '15' }]}>
                 <Shield size={18} color={c.amber} />
               </View>
               <Text style={[s.settingText, { color: c.offWhite }]}>
-                {isTR ? 'Premium Plana Geç' : 'Upgrade Plan'}
+                {uiText("Upgrade Plan", "Premium Plana Geç")}
               </Text>
               <ChevronRight size={16} color={c.dim} />
             </TouchableOpacity>
           )}
-          {}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={s.settingRow}
             onPress={() => {
-              tap();
+
               Alert.alert(
-                isTR ? "Hakkında" : "About",
-                "Luxtra v1.0.0\nPersonal Life Manager\n\n© 2026 Luxtra",
-                [{ text: "Tamam", style: "default" }]
+                uiText("About", "Hakkında"),
+                `Luxtra v${Constants.expoConfig?.version ?? '—'}\n© 2026 Luxtra`,
+                [{ text: uiText("OK","Tamam"), style: "default" }]
               );
             }}
           >
@@ -453,24 +451,22 @@ export default function SettingsScreen() {
               <HelpCircle size={18} color={c.dim} />
             </View>
             <Text style={[s.settingText, { color: c.offWhite }]}>
-              {isTR ? 'Uygulama Hakkında' : 'About App'}
+              {uiText("About App", "Uygulama Hakkında")}
             </Text>
             <ChevronRight size={16} color={c.dim} />
           </TouchableOpacity>
         </View>
 
-        {}
         <Text style={[s.sectionLabel, { color: c.subtle }]}>
           {t.securityAlerts}
         </Text>
         <View style={[s.card, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
 
-          {}
           {hasBiometrics && (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="switch" accessibilityState={{checked:!!isBiometricEnabled}}
               style={s.settingRow}
               onPress={async () => {
-                tap();
+
                 if (!isBiometricEnabled) {
                   const result = await LocalAuthentication.authenticateAsync({
                     promptMessage: t.appLock,
@@ -513,13 +509,11 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           )}
 
-          {}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="switch" accessibilityState={{checked:!!notificationsEnabled}}
             style={[s.settingRow, { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}
             onPress={() => {
-              tap();
+
               setNotificationsEnabled(!notificationsEnabled);
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             }}
           >
             <View style={[s.settingIcon, { backgroundColor: notificationsEnabled ? c.blue + '15' : c.dim + '15' }]}>
@@ -544,13 +538,11 @@ export default function SettingsScreen() {
             </View>
           </TouchableOpacity>
 
-          {}
           {notificationsEnabled && (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={[s.settingRow, { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}
               onPress={() => {
-                tap();
-                
+
                 const times = ['08:00', '09:00', '10:00', '18:00', '20:00'];
                 const idx = times.indexOf(notificationTime);
                 setNotificationTime(times[(idx + 1) % times.length]);
@@ -565,20 +557,20 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           )}
 
-          {}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={[s.settingRow, { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}
             onPress={async () => {
-              tap();
+
               const { NotificationService } = require('../../src/services/notificationService');
-              await NotificationService.scheduleNotification(
+              const notificationId = await NotificationService.scheduleNotification(
                 'test-notif',
                 'Luxtra ⚡',
-                isTR ? 'Bu bir test bildirimidir!' : 'This is a test notification!',
-                new Date(Date.now() + 2000), 
+                uiText("This is a test notification!", "Bu bir test bildirimidir!"),
+                new Date(Date.now() + 2000),
                 { type: 'test' }
               );
-              Alert.alert(isTR ? 'Başarılı' : 'Success', t.testNotifySuccess);
+              if (notificationId) Alert.alert(uiText("Success", "Başarılı"), t.testNotifySuccess);
+              else Alert.alert(uiText("Notification not scheduled", "Bildirim oluşturulamadı"), uiText("Expo Go does not support this feature or permission was denied. Check permissions in a device build.", "Expo Go bu özelliği çalıştırmıyor veya bildirim izni verilmedi. Cihaz derlemesinde izinleri kontrol et."));
             }}
           >
             <View style={[s.settingIcon, { backgroundColor: c.emerald + '15' }]}>
@@ -588,18 +580,11 @@ export default function SettingsScreen() {
             <ChevronRight size={16} color={c.dim} />
           </TouchableOpacity>
 
-          {}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={[s.settingRow, { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}
             onPress={() => {
-              tap();
-              Alert.alert(
-                t.privacyData,
-                isTR
-                  ? 'Tüm verileriniz yalnızca bu cihazda saklanır. Sunucuya hiçbir kişisel bilgi gönderilmez. Verileriniz şifreli ve güvende.'
-                  : 'All your data is stored only on this device. No personal information is sent to any server. Your data is encrypted and safe.',
-                [{ text: isTR ? 'Tamam' : 'OK' }]
-              );
+
+              router.push('/policies');
             }}
           >
             <View style={[s.settingIcon, { backgroundColor: c.blue + '15' }]}>
@@ -608,26 +593,26 @@ export default function SettingsScreen() {
             <View style={{ flex: 1 }}>
               <Text style={[s.settingText, { color: c.offWhite }]}>{t.privacyData}</Text>
               <Text style={[{ fontSize: 11, fontWeight: '500', marginTop: 1 }, { color: c.subtle }]}>
-                {t.privacyDataDesc}
+                {uiText('Data storage and service details', 'Veri saklama ve hizmet ayrıntıları')}
               </Text>
             </View>
             <ChevronRight size={16} color={c.dim} />
           </TouchableOpacity>
+          <AdPrivacyOptions/>
 
-          {}
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={[s.settingRow, { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}
             onPress={() => {
-              tap();
+
               Alert.alert(
-                isTR ? '⚠️ ' + t.resetData : '⚠️ ' + t.resetData,
-                t.resetDataConfirm,
+                '⚠️ ' + t.resetData,
+                uiText("Delete this account’s tracked subscriptions, tasks, history and custom categories from the cloud? All devices will also reset the budget, currency, badges and streak on sync. This cannot be undone. Your account, store subscription, AI quota and device lock stay unchanged.", "Bu hesabın abonelik kayıtları, görevleri, geçmişi ve özel kategorileri buluttan silinsin mi? Eşitlemede tüm cihazlarda bütçe, para birimi, rozetler ve seri de sıfırlanır. Bu işlem geri alınamaz. Hesap, mağaza aboneliği, AI kotası ve cihaz kilidi korunur."),
                 [
-                  { text: isTR ? 'İptal' : 'Cancel', style: 'cancel' },
+                  { text: uiText("Cancel", "İptal"), style: 'cancel' },
                   {
-                    text: isTR ? 'Sil' : 'Delete',
+                    text: uiText("Delete", "Sil"),
                     style: 'destructive',
-                    onPress: () => { tap(); handleSignOut(); }
+                    onPress: async () => { if (user?.id && await useStore.getState().resetData(user.id) && useStore.getState().ownerId===user.id) Alert.alert(uiText("Tracking data was reset. Other devices will update on sync.", "Takip verileri sıfırlandı. Diğer cihazlar eşitlendiğinde güncellenecek.")); }
                   },
                 ]
               );
@@ -644,17 +629,16 @@ export default function SettingsScreen() {
 
         </View>
 
-        {}
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={[s.signOutBtn, { backgroundColor: c.red + '10', borderColor: c.red + '20' }]}
-          onPress={() => { tap(); handleSignOut(); }}
+          onPress={() => {  handleSignOut(); }}
           activeOpacity={0.8}
         >
           <LogOut size={18} color={c.red} />
           <Text style={[s.signOutText, { color: c.red }]}>{t.signOut}</Text>
         </TouchableOpacity>
 
-        <Text style={[s.version, { color: c.dim }]}>{t.version}</Text>
+        <Text style={[s.version, { color: c.dim }]}>{`Luxtra v${Constants.expoConfig?.version ?? '—'}`}</Text>
       </ScrollView>
     </View>
   );
@@ -663,17 +647,12 @@ export default function SettingsScreen() {
 const s = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: Platform.OS === 'ios' ? 60 : 44,
+
     paddingHorizontal: 20,
   },
-  title: {
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-    marginBottom: 24,
-  },
+  title:{marginBottom:18},
   card: {
-    borderRadius: 16,
+    borderRadius:radius.panel,
     borderWidth: 1,
     marginBottom: 16,
     overflow: 'hidden',
@@ -740,11 +719,12 @@ const s = StyleSheet.create({
     paddingVertical: 14,
   },
   statNum: {
+    ...type.numeric,
     fontSize: 20,
     fontWeight: '700',
   },
   statLabel: {
-    fontSize: 11,
+    textAlign:"center",fontSize: 13,
     fontWeight: '600',
     marginTop: 2,
   },
@@ -770,9 +750,9 @@ const s = StyleSheet.create({
     marginTop: 2,
   },
   sectionLabel: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '700',
-    letterSpacing: 1.2,
+    letterSpacing: 0.5,
     marginBottom: 8,
     marginLeft: 4,
   },
@@ -795,18 +775,22 @@ const s = StyleSheet.create({
     fontWeight: '600',
   },
   settingValue: {
+    ...type.numeric,maxWidth:"47%",textAlign:"right",
     fontSize: 13,
     fontWeight: '600',
   },
   budgetInputRow: {
+    flexWrap:'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     padding: 14,
     gap: 10,
   },
   budgetInput: {
+    minWidth:120,
+    ...type.numeric,
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 10,
     paddingHorizontal: 14,
     fontSize: 16,
@@ -814,14 +798,14 @@ const s = StyleSheet.create({
     borderWidth: 1,
   },
   budgetSaveBtn: {
-    height: 44,
+    minHeight:48,maxWidth:'48%',
     paddingHorizontal: 18,
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
   },
   budgetSaveTxt: {
-    color: '#0F1419',
+
     fontSize: 13,
     fontWeight: '700',
   },

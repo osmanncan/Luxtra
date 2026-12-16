@@ -1,42 +1,36 @@
-import { LucideIcon } from 'lucide-react-native';
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { ThemeColors } from '../../store/theme';
+import {useState} from 'react';
+import {View,Text,TouchableOpacity} from 'react-native';
+import {panel,space,type} from '../../store/design';
+import {useThemeColors} from '../../store/theme';
+import {uiText} from '../../store/uiText';
+import {SUB_CATEGORIES,useStore} from '../../store/useStore';
+import {money} from '../../utils/overview';
+import type {summarize} from '../../utils/spending';
 
-interface SpendingInsightProps {
-    icon: LucideIcon;
-    iconColor: string;
-    bgColor: string;
-    value: string;
-    description: string;
-    colors: ThemeColors;
-}
-
-export const SpendingInsight = ({
-    icon: Icon,
-    iconColor,
-    bgColor,
-    value,
-    description,
-    colors,
-}: SpendingInsightProps) => {
-    return (
-        <View style={[s.insightSmallCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-            <View style={[s.insightIconCircle, { backgroundColor: bgColor }]}>
-                <Icon size={18} color={iconColor} />
-            </View>
-            <View style={{ flex: 1 }}>
-                <Text style={[s.insightValue, { color: colors.offWhite }]}>{value}</Text>
-                <Text style={[s.insightDesc, { color: colors.muted }]}>{description}</Text>
-            </View>
+export function SpendingInsight({summary}:{summary:ReturnType<typeof summarize>}){
+  const {customCategories,language,currency}=useStore();
+  const [expanded,setExpanded]=useState(false);
+  const c=useThemeColors();
+  const {categories,average}=summary;
+  if(!categories.length)return null;
+  return <View style={[panel(c),{gap:space.md}]}>
+    <Text style={[type.heading,{color:c.offWhite}]}>{uiText('Monthly breakdown','Aylık dağılım')}</Text>
+    {categories.slice(0,expanded?undefined:3).map(([name,value])=>{
+      const category=customCategories[name]??SUB_CATEGORIES[name]??SUB_CATEGORIES.General;
+      const share=average>0?value/average:0;
+      return <View key={name} style={{gap:6}}>
+        <View style={{flexDirection:'row',alignItems:'center',gap:space.sm,flexWrap:'wrap'}}>
+          <Text style={[type.button,{color:c.offWhite,flexBasis:90,flexGrow:1}]}>{category.emoji} {Object.prototype.hasOwnProperty.call(SUB_CATEGORIES,name)?uiText(name):name}</Text>
+          <Text style={[type.small,{color:c.muted}]}>{share.toLocaleString(language,{style:'percent',maximumFractionDigits:1})}</Text>
+          <Text style={[type.button,{color:c.offWhite,fontVariant:['tabular-nums']}]}>{money(value,currency,language)}</Text>
         </View>
-    );
-};
-
-const s = StyleSheet.create({
-    insightSmallCard: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 16, borderWidth: 1, gap: 12 },
-    insightIconCircle: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-    insightValue: { fontSize: 15, fontWeight: '700' },
-    insightDesc: { fontSize: 12, fontWeight: '500', marginTop: 1 },
-});
-
+        <View style={{height:6,backgroundColor:c.cardBorder,borderRadius:4}}>
+          <View style={{height:6,borderRadius:4,width:`${100*share}%`,backgroundColor:category.colors[0]}}/>
+        </View>
+      </View>;
+    })}
+    {categories.length>3 && <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded}} hitSlop={6} onPress={()=>setExpanded(v=>!v)}>
+      <Text style={[type.button,{color:c.emerald,textAlign:'center'}]}>{expanded?uiText('Show less','Daha az göster'):uiText('Show more','Daha fazla göster')+' · '+(categories.length-3)}</Text>
+    </TouchableOpacity>}
+  </View>;
+}

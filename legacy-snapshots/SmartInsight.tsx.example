@@ -21,7 +21,7 @@ export const SmartInsight = ({ title, body, buttonLabel, onPress, colors }: Smar
             <Text style={[s.insightBody, { color: colors.muted }]}>
                 {body}
             </Text>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
                 style={s.insightBtn}
                 activeOpacity={0.7}
                 onPress={onPress}

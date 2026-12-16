@@ -1,82 +1,42 @@
-import { Check } from 'lucide-react-native';
-import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { ThemeColors } from '../../store/theme';
-import { SUB_CATEGORIES } from '../../store/useStore';
+import {Check} from 'lucide-react-native';
+import {Text,TouchableOpacity,View} from 'react-native';
+import {useDeleteAction} from '../SwipeableRow';
+import {icon,space,type} from '../../store/design';
+import {useThemeColors} from '../../store/theme';
+import {uiText} from '../../store/uiText';
+import {SUB_CATEGORIES,type Subscription,useStore} from '../../store/useStore';
+import {money} from '../../utils/overview';
+import {UpcomingPayment} from './UpcomingPayment';
 
-interface SubscriptionItemProps {
-    item: any;
-    isTR: boolean;
-    currencySymbol: string;
-    onPress: () => void;
-    onMarkPaid: () => void;
-    colors: ThemeColors;
+export function SubscriptionItem({item,now,onPress,onMarkPaid}:{
+  item:Subscription;now:Date;onPress:()=>void;onMarkPaid:()=>void;
+}){
+  const c=useThemeColors(),deleteAction=useDeleteAction();
+  const lang=useStore(s=>s.language),custom=useStore(s=>s.customCategories);
+  const cat=custom[item.category]??SUB_CATEGORIES[item.category]??SUB_CATEGORIES.General;
+  const yearly=item.billingCycle==='yearly';
+  return <View style={{flexDirection:'row',alignItems:'center',gap:space.xs,backgroundColor:c.card,
+    borderWidth:1,borderColor:c.cardBorder,borderRadius:14,paddingStart:space.md,paddingEnd:6}}>
+    <TouchableOpacity accessibilityRole="button" {...deleteAction} onPress={onPress}
+      style={{flex:1,flexDirection:'row',alignItems:'center',paddingVertical:14,gap:space.sm}}>
+      <View style={{width:38,height:38,borderRadius:12,backgroundColor:cat.colors[0]+'20',alignItems:'center',justifyContent:'center'}}>
+        <Text style={{fontSize:19}}>{cat.emoji}</Text>
+      </View>
+      <View style={{flex:1,flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:6}}>
+        <View style={{flexBasis:110,flexGrow:1,gap:5}}>
+          <Text style={[type.body,{fontWeight:'600',color:c.offWhite}]}>{item.name}</Text>
+          <UpcomingPayment item={item} now={now}/>
+        </View>
+        <View style={{alignItems:'flex-end',flexGrow:1,flexShrink:1,gap:5}}>
+          <Text style={[type.value,{color:c.offWhite}]}>{money(item.amount,item.currency,lang)}</Text>
+          <Text style={[type.small,{color:c.muted}]}>{item.currency} · {yearly?uiText('Yearly','Yıllık'):uiText('Monthly','Aylık')}</Text>
+        </View>
+      </View>
+    </TouchableOpacity>
+    <TouchableOpacity accessibilityRole="button" disabled={!!item.isPaid} accessibilityState={{disabled:!!item.isPaid}}
+      accessibilityLabel={(item.isPaid?uiText('Paid','Ödendi'):uiText('Mark as Paid','Ödendi Olarak İşaretle'))+' · '+item.name}
+      onPress={onMarkPaid} style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}>
+      <View style={{backgroundColor:c.emerald+'14',borderRadius:16,padding:6}}><Check {...icon} color={c.emerald}/></View>
+    </TouchableOpacity>
+  </View>;
 }
-
-export const SubscriptionItem = ({
-    item,
-    isTR,
-    currencySymbol,
-    onPress,
-    onMarkPaid,
-    colors,
-}: SubscriptionItemProps) => {
-    const cat = SUB_CATEGORIES[item.category] ?? SUB_CATEGORIES.General;
-    const nextDate = new Date(item.nextBillingDate);
-    const diffDays = Math.ceil((nextDate.getTime() - Date.now()) / 86400000);
-    const isUpcoming = diffDays >= 0 && diffDays <= 3;
-
-    return (
-        <TouchableOpacity
-            style={[s.subCard, {
-                backgroundColor: colors.card,
-                borderColor: item.isPaid ? colors.emerald + '40' : isUpcoming ? colors.amber + '40' : colors.cardBorder,
-            }]}
-            activeOpacity={0.7}
-            onPress={onPress}
-        >
-            <View style={[s.subIcon, { backgroundColor: cat.colors[0] + '20' }]}>
-                <Text style={{ fontSize: 20 }}>{cat.emoji}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Text style={[s.subName, { color: colors.offWhite }]}>{item.name}</Text>
-                    {item.isPaid && (
-                        <View style={[s.paidBadge, { backgroundColor: colors.emerald + '18' }]}>
-                            <Check size={10} color={colors.emerald} strokeWidth={3} />
-                            <Text style={[s.paidText, { color: colors.emerald }]}>{isTR ? 'Ödendi' : 'Paid'}</Text>
-                        </View>
-                    )}
-                </View>
-                <Text style={[s.subMeta, { color: colors.subtle }]}>
-                    {item.billingCycle === 'monthly' ? (isTR ? 'Aylık' : 'Monthly') : (isTR ? 'Yıllık' : 'Yearly')} · {nextDate.toLocaleDateString(isTR ? 'tr-TR' : 'en-US', { month: 'short', day: 'numeric' })}
-                </Text>
-            </View>
-            <View style={s.subRight}>
-                <Text style={[s.subAmount, { color: colors.offWhite }]}>{currencySymbol}{item.amount.toFixed(2)}</Text>
-                <Text style={[s.subCycle, { color: colors.subtle }]}>/{item.billingCycle === 'monthly' ? (isTR ? 'ay' : 'mo') : (isTR ? 'yıl' : 'yr')}</Text>
-            </View>
-            <TouchableOpacity
-                style={[s.payBtn, { backgroundColor: item.isPaid ? colors.emerald : 'transparent', borderColor: item.isPaid ? colors.emerald : colors.cardBorder }]}
-                onPress={onMarkPaid}
-                activeOpacity={0.7}
-            >
-                <Check size={14} color={item.isPaid ? '#FFF' : colors.dim} strokeWidth={2.5} />
-            </TouchableOpacity>
-        </TouchableOpacity>
-    );
-};
-
-const s = StyleSheet.create({
-    subCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, padding: 14, borderWidth: 1, gap: 12 },
-    subIcon: { width: 46, height: 46, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-    subName: { fontSize: 15, fontWeight: '600' },
-    subMeta: { fontSize: 12, fontWeight: '500', marginTop: 2 },
-    subRight: { alignItems: 'flex-end' },
-    subAmount: { fontSize: 16, fontWeight: '700' },
-    subCycle: { fontSize: 10, fontWeight: '600' },
-    paidBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 },
-    paidText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.3 },
-    payBtn: { width: 32, height: 32, borderRadius: 8, justifyContent: 'center', alignItems: 'center', borderWidth: 1.5 },
-});
-

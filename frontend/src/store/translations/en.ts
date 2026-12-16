@@ -130,7 +130,6 @@ export const en = {
     },
     ai: {
         title: 'AI Assistant',
-        subtitle: '',
         askAnything: 'Ask me anything about your finances...',
         placeholder: 'E.g. How can I save money?',
         analyzing: 'Analyzing your data...',

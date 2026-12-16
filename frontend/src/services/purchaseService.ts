@@ -1,7 +1,16 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
-let Purchases: any = null;
+import type {CustomerInfo,PurchasesPackage} from 'react-native-purchases';
+let Purchases: typeof import('react-native-purchases').default | null = null;
 let isNativeAvailable = false;
+let configured = false;
+let identifiedUserId: string | null = null;
+let identityQueue: Promise<void> = Promise.resolve();
+function changeIdentity(action: () => Promise<void>) {
+ const result = identityQueue.catch(() => {}).then(action);
+ identityQueue = result;
+ return result;
+}
 
 try {
     const NativeModules = require('react-native').NativeModules;
@@ -21,8 +30,18 @@ const REVENUE_CAT_API_KEY = Platform.select({
 });
 
 export const PurchaseService = {
-    
+    logout: () => changeIdentity(async () => {
+      try { if (configured && Purchases) await Purchases.logOut(); } finally { identifiedUserId = null; }
+    }),
+    manageSubscription: async () => {
+      let info: CustomerInfo | null = null;
+      try { if (configured && Purchases) info = await Purchases.getCustomerInfo(); } catch {}
+      const url = info?.managementURL || (Platform.OS === 'ios' ? 'https://apps.apple.com/account/subscriptions' : 'https://play.google.com/store/account/subscriptions');
+      await Linking.openURL(url);
+    },
+
     initialize: async () => {
+        if (configured && Purchases) return;
         try {
             if (isNativeAvailable && Purchases) {
                 if (!REVENUE_CAT_API_KEY) {
@@ -30,6 +49,7 @@ export const PurchaseService = {
                     return;
                 }
                 Purchases.configure({ apiKey: REVENUE_CAT_API_KEY });
+                configured = true;
                 console.log('[Luxtra] RevenueCat initialized successfully');
             } else {
                 console.warn('[Luxtra] RevenueCat not available — running in Expo Go or web. In-app purchases require a production build.');
@@ -38,36 +58,34 @@ export const PurchaseService = {
             console.warn('[Luxtra] RevenueCat Init Error:', error);
         }
     },
-    identifyUser: async (userId: string) => {
+    identifyUser: (userId: string) => changeIdentity(async () => {
+        await PurchaseService.initialize();
+        if (!configured || !Purchases || identifiedUserId === userId) return;
+        identifiedUserId = null;
+        await Purchases.logIn(userId);
+        identifiedUserId = userId;
+    }),
+    getPackages: async (): Promise<PurchasesPackage[]> => {
         try {
-            if (isNativeAvailable && Purchases) {
-                await Purchases.logIn(userId);
-                console.log('[Luxtra] RevenueCat user identified:', userId);
-            }
-        } catch (error) {
-            console.warn('[Luxtra] RevenueCat identify error:', error);
-        }
-    },
-    getPackages: async (): Promise<any[]> => {
-        try {
+            await PurchaseService.initialize();
+            if (!configured) throw new Error('STORE_UNAVAILABLE');
             if (!isNativeAvailable || !Purchases) {
                 console.warn('[Luxtra] Cannot fetch packages — RevenueCat native module not available.');
                 return [];
             }
 
             const offerings = await Purchases.getOfferings();
-            if (offerings.current?.availablePackages?.length > 0) {
+            if (offerings.current?.availablePackages?.length) {
                 return offerings.current.availablePackages;
             }
 
             console.warn('[Luxtra] No offerings configured in RevenueCat dashboard.');
             return [];
         } catch (e) {
-            console.error('[Luxtra] Error fetching packages:', e);
-            return [];
+            throw e;
         }
     },
-    purchasePackage: async (pkg: any): Promise<{ success: boolean; error?: string }> => {
+    purchasePackage: async (pkg: PurchasesPackage | undefined, ownerId?: string | null): Promise<{ success: boolean; error?: string }> => {
         if (!isNativeAvailable || !Purchases) {
             return {
                 success: false,
@@ -75,6 +93,8 @@ export const PurchaseService = {
             };
         }
 
+        await identityQueue.catch(() => {});
+        if (!configured || !ownerId || identifiedUserId !== ownerId) return { success: false, error: 'PURCHASE_ACCOUNT_NOT_READY' };
         if (!pkg) {
             return {
                 success: false,
@@ -96,8 +116,8 @@ export const PurchaseService = {
                     error: 'ENTITLEMENT_NOT_FOUND',
                 };
             }
-        } catch (e: any) {
-            if (e.userCancelled) {
+        } catch (e) {
+            if (e && typeof e==='object' && 'userCancelled' in e && e.userCancelled) {
                 console.log('[Luxtra] User cancelled the purchase.');
                 return {
                     success: false,
@@ -108,11 +128,13 @@ export const PurchaseService = {
             console.error('[Luxtra] Purchase error:', e);
             return {
                 success: false,
-                error: e.message || 'PURCHASE_ERROR',
+                error: e instanceof Error ? e.message : 'PURCHASE_ERROR',
             };
         }
     },
-    checkProStatus: async (): Promise<boolean> => {
+    checkProStatus: async (ownerId?: string | null): Promise<boolean | null> => {
+        await identityQueue.catch(() => {});
+        if (!configured || !ownerId || identifiedUserId !== ownerId) return null;
         try {
             if (!isNativeAvailable || !Purchases) {
                 return false;
@@ -122,10 +144,12 @@ export const PurchaseService = {
             return customerInfo.entitlements.active['Luxtra Pro'] !== undefined;
         } catch (e) {
             console.error('[Luxtra] Error checking pro status:', e);
-            return false;
+            return null;
         }
     },
-    restorePurchases: async (): Promise<boolean> => {
+    restorePurchases: async (ownerId?: string | null): Promise<boolean> => {
+        await identityQueue.catch(() => {});
+        if (!configured || !ownerId || identifiedUserId !== ownerId) throw new Error('PURCHASE_ACCOUNT_NOT_READY');
         if (!isNativeAvailable || !Purchases) {
             return false;
         }
@@ -135,7 +159,7 @@ export const PurchaseService = {
             return customerInfo.entitlements.active['Luxtra Pro'] !== undefined;
         } catch (e) {
             console.error('[Luxtra] Error restoring purchases:', e);
-            return false;
+            throw e;
         }
     },
     isAvailable: (): boolean => {

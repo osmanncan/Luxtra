@@ -246,8 +246,8 @@
         <h1>Luxtra</h1>
         <p>Hesap Silme / Account Deletion</p>
         <div class="lang-switcher">
-            <button class="lang-btn active" onclick="switchLang('tr')">🇹🇷 Türkçe</button>
-            <button class="lang-btn" onclick="switchLang('en')">🇬🇧 English</button>
+            <button class="lang-btn active" data-lang="tr" onclick="switchLang(this.dataset.lang)">🇹🇷 Türkçe</button>
+            <button class="lang-btn" data-lang="en" onclick="switchLang(this.dataset.lang)">🇬🇧 English</button>
         </div>
     </div>
 
@@ -276,8 +276,7 @@
                 <span class="step-number">2</span>
                 <div class="step-content">
                     <strong>Hesap bilgilerinizi belirtin</strong>
-                    <p>E-postanızda Luxtra hesabınıza kayıtlı <strong>e-posta adresinizi</strong> belirtin ve
-                        hesabınızın silinmesini talep ettiğinizi yazın.</p>
+                    <p>Talebi Luxtra hesabınıza kayıtlı e-posta adresinden gönderin. Şifrenizi veya doğrulama kodunuzu paylaşmayın.</p>
                 </div>
             </div>
 
@@ -285,8 +284,7 @@
                 <span class="step-number">3</span>
                 <div class="step-content">
                     <strong>Onay alın</strong>
-                    <p>Talebiniz <strong>en geç 7 iş günü</strong> içinde işleme alınacak ve hesabınız silindiğinde size
-                        e-posta ile bilgi verilecektir.</p>
+                    <p>Talebiniz elle incelenir. Hesabın size ait olduğunu doğrulamak için ek bilgi istenebilir. Silme işlemi tamamlandığında e-posta ile bilgilendirilirsiniz.</p>
                 </div>
             </div>
 
@@ -298,58 +296,13 @@
 
         <div class="section warning-section">
             <h2>⚠️ Silinen ve Saklanan Veriler</h2>
-            <p>Hesabınız silindiğinde aşağıdaki veriler kalıcı olarak silinir veya anonim hale getirilir:</p>
-
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Veri Türü</th>
-                        <th>İşlem</th>
-                        <th>Süre</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>E-posta adresi</td>
-                        <td><span class="badge-deleted">Silindi</span></td>
-                        <td>Hemen</td>
-                    </tr>
-                    <tr>
-                        <td>Profil bilgileri (ad)</td>
-                        <td><span class="badge-deleted">Silindi</span></td>
-                        <td>Hemen</td>
-                    </tr>
-                    <tr>
-                        <td>Abonelik verileri</td>
-                        <td><span class="badge-deleted">Silindi</span></td>
-                        <td>Hemen</td>
-                    </tr>
-                    <tr>
-                        <td>Görev/sorumluluk verileri</td>
-                        <td><span class="badge-deleted">Silindi</span></td>
-                        <td>Hemen</td>
-                    </tr>
-                    <tr>
-                        <td>Uygulama ayarları</td>
-                        <td><span class="badge-deleted">Silindi</span></td>
-                        <td>Hemen</td>
-                    </tr>
-                    <tr>
-                        <td>AI analiz geçmişi</td>
-                        <td><span class="badge-deleted">Silindi</span></td>
-                        <td>Hemen</td>
-                    </tr>
-                    <tr>
-                        <td>Ödeme/abonelik kaydı</td>
-                        <td><span class="badge-retained">Saklanan</span></td>
-                        <td>Yasal zorunluluk gereği 30 gün</td>
-                    </tr>
-                </tbody>
-            </table>
+            <p>Talep, Luxtra hesabını, e-posta adresini, profil bilgilerini ve fotoğrafını, abonelikleri, görevleri, geçmişi, özel kategorileri ve hesaba bağlı kullanım sayaçlarını kapsar.</p>
+            <p>Takip verilerini uygulamada sıfırlamak hesabınızı açık bırakır. Cihazdaki tercihleri ve önbelleği kaldırmak için Android ayarlarından Luxtra uygulama verilerini temizleyin.</p>
+            <p>Google Play ve RevenueCat tarafından tutulan işlem kayıtlarına bu hizmetlerin saklama koşulları uygulanır. Silme talebinizde saklanan kayıtlar ve süreleri hakkında bilgi isteyebilirsiniz.</p>
 
             <p style="margin-top: 16px; font-size: 13px; color: #6b7a8a;">
-                <strong>Not:</strong> Google Play veya Apple aboneliğiniz varsa, hesap silme işlemi aboneliğinizi
-                otomatik olarak iptal etmez. Aboneliğinizi mağaza ayarlarından ayrıca iptal etmeniz gerekmektedir.
+                <strong>Not:</strong> Google Play aboneliğiniz varsa, hesap silme işlemi aboneliğinizi
+                otomatik olarak iptal etmez. Aboneliğinizi <a href="https://play.google.com/store/account/subscriptions">Google Play ayarlarından</a> ayrıca iptal etmeniz gerekmektedir.
             </p>
         </div>
 
@@ -384,8 +337,7 @@
                 <span class="step-number">2</span>
                 <div class="step-content">
                     <strong>Provide your account details</strong>
-                    <p>In your email, include the <strong>email address</strong> registered with your Luxtra account and
-                        state that you request account deletion.</p>
+                    <p>Send the request from your registered email address. Never include passwords or verification codes.</p>
                 </div>
             </div>
 
@@ -393,8 +345,7 @@
                 <span class="step-number">3</span>
                 <div class="step-content">
                     <strong>Receive confirmation</strong>
-                    <p>Your request will be processed within <strong>7 business days</strong>, and you will be notified
-                        via email when your account has been deleted.</p>
+                    <p>Requests are reviewed manually. We may ask you to confirm account ownership and will email you when deletion is complete.</p>
                 </div>
             </div>
 
@@ -406,58 +357,13 @@
 
         <div class="section warning-section">
             <h2>⚠️ Deleted and Retained Data</h2>
-            <p>When your account is deleted, the following data will be permanently deleted or anonymized:</p>
-
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Data Type</th>
-                        <th>Action</th>
-                        <th>Timeline</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>Email address</td>
-                        <td><span class="badge-deleted">Deleted</span></td>
-                        <td>Immediately</td>
-                    </tr>
-                    <tr>
-                        <td>Profile info (name)</td>
-                        <td><span class="badge-deleted">Deleted</span></td>
-                        <td>Immediately</td>
-                    </tr>
-                    <tr>
-                        <td>Subscription data</td>
-                        <td><span class="badge-deleted">Deleted</span></td>
-                        <td>Immediately</td>
-                    </tr>
-                    <tr>
-                        <td>Task/responsibility data</td>
-                        <td><span class="badge-deleted">Deleted</span></td>
-                        <td>Immediately</td>
-                    </tr>
-                    <tr>
-                        <td>App settings</td>
-                        <td><span class="badge-deleted">Deleted</span></td>
-                        <td>Immediately</td>
-                    </tr>
-                    <tr>
-                        <td>AI analysis history</td>
-                        <td><span class="badge-deleted">Deleted</span></td>
-                        <td>Immediately</td>
-                    </tr>
-                    <tr>
-                        <td>Payment/subscription record</td>
-                        <td><span class="badge-retained">Retained</span></td>
-                        <td>30 days (legal requirement)</td>
-                    </tr>
-                </tbody>
-            </table>
+            <p>Your request covers your Luxtra account, email, profile and photo, subscriptions you track, tasks, history, custom categories and account usage counters.</p>
+            <p>Resetting tracking data keeps your account active. To remove cached records and local preferences, clear Luxtra storage in Android settings.</p>
+            <p>Google Play and RevenueCat retain transaction records under their own policies. You can ask about retained records and retention periods in your request.</p>
 
             <p style="margin-top: 16px; font-size: 13px; color: #6b7a8a;">
-                <strong>Note:</strong> If you have a Google Play or Apple subscription, deleting your account does not
-                automatically cancel your subscription. You must cancel it separately from your store settings.
+                <strong>Note:</strong> If you have a Google Play subscription, deleting your account does not
+                automatically cancel your subscription. You must cancel it separately from <a href="https://play.google.com/store/account/subscriptions">Google Play settings</a>.
             </p>
         </div>
 
@@ -471,9 +377,13 @@
         function switchLang(lang) {
             document.getElementById('lang-tr').classList.toggle('hidden', lang !== 'tr');
             document.getElementById('lang-en').classList.toggle('hidden', lang !== 'en');
-            document.querySelectorAll('.lang-btn').forEach(btn => btn.classList.remove('active'));
-            event.target.classList.add('active');
-        }
+            document.documentElement.lang = lang;
+        document.querySelectorAll('.lang-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.lang === lang);
+            btn.setAttribute('aria-pressed', String(btn.dataset.lang === lang));
+        });
+    }
+    switchLang(location.hash === '#en' ? 'en' : 'tr');
     </script>
 
 </body>

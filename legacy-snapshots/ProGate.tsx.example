@@ -1,3 +1,4 @@
+import { uiText } from '../store/uiText';
 import { useRouter } from 'expo-router';
 import { Crown, Lock } from 'lucide-react-native';
 import React from 'react';
@@ -36,7 +37,7 @@ export default function ProGate({ children, feature }: ProGateProps) {
                         <Lock size={24} color={c.amber} />
                     </View>
                     <Text style={[s.lockTitle, { color: c.offWhite }]}>
-                        {isTR ? 'Pro Özelliği' : 'Pro Feature'}
+                        {uiText("Pro Feature", "Pro Özelliği")}
                     </Text>
                     {feature && (
                         <Text style={[s.lockFeature, { color: c.subtle }]}>
@@ -44,18 +45,16 @@ export default function ProGate({ children, feature }: ProGateProps) {
                         </Text>
                     )}
                     <Text style={[s.lockDesc, { color: c.muted }]}>
-                        {isTR
-                            ? 'Bu özelliği kullanmak için Pro\'ya yükselt.'
-                            : 'Upgrade to Pro to unlock this feature.'}
+                        {uiText("Upgrade to Pro to unlock this feature.", "Bu özelliği kullanmak için Pro'ya yükselt.")}
                     </Text>
-                    <TouchableOpacity
+                    <TouchableOpacity accessibilityRole="button"
                         style={[s.upgradeBtn, { backgroundColor: c.emerald }]}
                         onPress={() => router.push('/modal' as any)}
                         activeOpacity={0.85}
                     >
                         <Crown size={16} color="#0F1419" />
                         <Text style={s.upgradeBtnText}>
-                            {isTR ? 'Pro\'ya Yükselt' : 'Upgrade to Pro'}
+                            {uiText("Upgrade to Pro", "Pro'ya Yükselt")}
                         </Text>
                     </TouchableOpacity>
                 </View>
@@ -72,7 +71,7 @@ const s = StyleSheet.create({
         overflow: 'hidden',
     },
     overlay: {
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         justifyContent: 'center',
         alignItems: 'center',
         paddingHorizontal: 20,

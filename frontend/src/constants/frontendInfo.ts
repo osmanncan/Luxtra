@@ -89,7 +89,6 @@ export const FRONTEND_INFO = {
       'src/components/shared/HeroCard.tsx',
     ],
     home: [
-      'src/components/home/SmartInsight.tsx',
       'src/components/home/SpendingCard.tsx',
       'src/components/home/UpcomingItem.tsx',
     ],
@@ -106,12 +105,8 @@ export const FRONTEND_INFO = {
       'src/components/AnimatedSplashScreen.tsx',
       'src/components/AnimatedTabBar.tsx',
       'src/components/BiometricAuth.tsx',
-      'src/components/BiometricGuard.tsx',
       'src/components/AdBanner.tsx',
-      'src/components/ProGate.tsx',
-      'src/components/SubscriptionRow.tsx',
       'src/components/SwipeableRow.tsx',
-      'src/components/TaskCard.tsx',
       'src/components/ConfettiUtils.tsx',
     ],
   },
@@ -185,10 +180,10 @@ Client services
 
 Component groups
 - Shared UI: src/components/shared/FormField.tsx, src/components/shared/CustomDatePickerModal.tsx, src/components/shared/HeroCard.tsx.
-- Home UI: src/components/home/SmartInsight.tsx, src/components/home/SpendingCard.tsx, src/components/home/UpcomingItem.tsx.
+- Home UI: src/components/home/SpendingCard.tsx, src/components/home/UpcomingItem.tsx.
 - Spending UI: src/components/spending/SummaryCard.tsx, src/components/spending/SubscriptionItem.tsx, src/components/spending/SpendingInsight.tsx, src/components/spending/UpcomingPayment.tsx.
 - Timeline UI: src/components/timeline/TimelineItem.tsx.
-- App-wide UI: src/components/AnimatedSplashScreen.tsx, src/components/AnimatedTabBar.tsx, src/components/BiometricAuth.tsx, src/components/BiometricGuard.tsx, src/components/AdBanner.tsx, src/components/ProGate.tsx, src/components/SubscriptionRow.tsx, src/components/SwipeableRow.tsx, src/components/TaskCard.tsx, src/components/ConfettiUtils.tsx.
+- App-wide UI: src/components/AnimatedSplashScreen.tsx, src/components/AnimatedTabBar.tsx, src/components/BiometricAuth.tsx, src/components/AdBanner.tsx, src/components/SwipeableRow.tsx, src/components/ConfettiUtils.tsx.
 
 Feature separation
 - Auth-related: login, register, onboarding, auth bootstrap, deep-link sign-in.

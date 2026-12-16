@@ -1,515 +1,188 @@
+import {useEffect,useRef,useState} from 'react';
+import {ActivityIndicator,Alert,Platform,ScrollView,StatusBar,Text,TouchableOpacity,View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {useRouter} from 'expo-router';
+import Constants from 'expo-constants';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
-import { Check, Crown, Shield, Sparkles, X, Zap } from 'lucide-react-native';
-import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Animated, Platform, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { FEATURE_COMPARISON, FREE_LIMITS } from '../src/store/proFeatures';
-import { useThemeColors } from '../src/store/theme';
-import { translations } from '../src/store/translations';
-import { useStore } from '../src/store/useStore';
+import {Check,ChevronDown,ChevronUp,Crown,RefreshCw,Settings,X} from 'lucide-react-native';
+import type {PurchasesPackage} from 'react-native-purchases';
+import {availablePlans,yearlySavings} from '../src/utils/plans';
+import {action,icon,panel,type} from '../src/store/design';
+import {uiText} from '../src/store/uiText';
+import {FREE_LIMITS} from '../src/store/proFeatures';
+import {useThemeColors} from '../src/store/theme';
+import {useStore} from '../src/store/useStore';
 
-export default function PaywallScreen() {
-  const router = useRouter();
-  const { user, upgradeToPro, cancelPro, language } = useStore();
-  const c = useThemeColors();
-  const t = translations[language].pro;
-  const isTR = language === 'tr';
-  const isPro = user?.isPro;
+const line={flexDirection:'row',alignItems:'center',gap:10} as const;
+const expoGo=Constants.executionEnvironment==='storeClient';
 
-  const [plan, setPlan] = useState<'monthly' | 'yearly'>('monthly');
-  const [packages, setPackages] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(30)).current;
-
-  const comparison = FEATURE_COMPARISON[language as keyof typeof FEATURE_COMPARISON] || FEATURE_COMPARISON.en;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }),
-      Animated.spring(slideAnim, { toValue: 0, tension: 50, friction: 10, useNativeDriver: true }),
-    ]).start();
-    const loadOfferings = async () => {
-      try {
-        const { PurchaseService } = await import('../src/services/purchaseService');
-        const pkgs = await PurchaseService.getPackages();
-        setPackages(pkgs);
-      } catch (e) {
-        console.log('RevenueCat not available, using mock mode');
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadOfferings();
-  }, []);
-
-  const handlePurchase = async () => {
-    
-    if (!packages || packages.length === 0) {
-      Alert.alert(
-        isTR ? 'Bilgi' : 'Info',
-        isTR
-          ? 'Uygulama içi satın alma sadece Google Play Store üzerinden yüklenmiş uygulamada çalışır. Lütfen uygulamayı Play Store\'dan indirin.'
-          : 'In-app purchases only work in the app installed from Google Play Store. Please download the app from Play Store.',
-      );
-      return;
-    }
-
-    const selectedPkg = packages.find(p =>
-      plan === 'monthly' ? p.packageType === 'MONTHLY' : p.packageType === 'ANNUAL'
-    );
-
-    if (!selectedPkg) {
-      Alert.alert(
-        isTR ? 'Hata' : 'Error',
-        isTR ? 'Seçilen plan bulunamadı. Lütfen tekrar deneyin.' : 'Selected plan not found. Please try again.',
-      );
-      return;
-    }
-
-    try {
-      setLoading(true);
-
-      const success = await upgradeToPro(selectedPkg);
-
-      if (success) {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert(
-          '🎉',
-          isTR ? 'Pro üyeliğiniz aktif edildi!' : 'Pro membership activated!',
-          [{ text: 'OK', onPress: () => router.back() }]
-        );
-      }
-      
-    } catch (e) {
-      console.error('[Luxtra] Purchase error in paywall:', e);
-      Alert.alert(
-        isTR ? 'Hata' : 'Error',
-        isTR ? 'Satın alma işlemi sırasında bir hata oluştu. Lütfen tekrar deneyin.' : 'An error occurred during purchase. Please try again.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCancel = () => {
-    Alert.alert(t.cancelSubscription, t.cancelDesc, [
-      { text: isTR ? 'İptal' : 'Cancel', style: 'cancel' },
-      {
-        text: isTR ? 'Aboneliği İptal Et' : 'Cancel Subscription',
-        style: 'destructive',
-        onPress: () => {
-          cancelPro();
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-          router.back();
-        },
-      },
-    ]);
-  };
-
-  const handleRestore = async () => {
-    try {
-      setLoading(true);
-      const { restorePurchases: storeRestore } = useStore.getState();
-      const success = await storeRestore();
-      if (success) {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert(isTR ? 'Başarılı' : 'Success', isTR ? 'Satın alımlar geri yüklendi! Pro aktif.' : 'Purchases restored! Pro activated.');
-        router.back();
-      } else {
-        Alert.alert(isTR ? 'Bilgi' : 'Info', isTR ? 'Aktif bir abonelik bulunamadı.' : 'No active subscription found.');
-      }
-    } catch (e) {
-      console.error('[Luxtra] Restore error:', e);
-      Alert.alert(isTR ? 'Hata' : 'Error', isTR ? 'Geri yükleme başarısız oldu.' : 'Restore failed.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const monthlyPkg = (packages || []).find(p => p.packageType === 'MONTHLY');
-  const yearlyPkg = (packages || []).find(p => p.packageType === 'ANNUAL');
-
-  const monthlyPrice = monthlyPkg?.product.priceString || null;
-  const yearlyPrice = yearlyPkg?.product.priceString || null;
-
-  // Dynamically calculate saving percentage from actual store prices
-  const yearlySaving = (() => {
-    if (monthlyPkg?.product.price && yearlyPkg?.product.price) {
-      const monthlyTotal = monthlyPkg.product.price * 12;
-      const savedPercent = Math.round(((monthlyTotal - yearlyPkg.product.price) / monthlyTotal) * 100);
-      if (savedPercent > 0) {
-        return isTR ? `%${savedPercent} tasarruf` : `Save ${savedPercent}%`;
-      }
-    }
-    return null;
-  })();
-
-  const pricesAvailable = monthlyPrice !== null && yearlyPrice !== null;
-
-  if (isPro) {
-    return (
-      <View style={[s.container, { backgroundColor: c.base }]}>
-        <StatusBar barStyle={c.statusBarStyle} />
-        <View style={s.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={[s.closeBtn, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-            <X size={20} color={c.offWhite} />
-          </TouchableOpacity>
-        </View>
-        <ScrollView contentContainerStyle={s.proActiveContent} showsVerticalScrollIndicator={false}>
-          <View style={[s.proActiveCard, { backgroundColor: c.emerald + '10', borderColor: c.emerald + '25' }]}>
-            <View style={[s.proBadgeL, { backgroundColor: c.emerald + '20' }]}>
-              <Crown size={32} color={c.emerald} />
-            </View>
-            <Text style={[s.proActiveTitle, { color: c.emerald }]}>
-              {isTR ? 'Pro Üye' : 'Pro Member'}
-            </Text>
-            <Text style={[s.proActiveSub, { color: c.subtle }]}>
-              {isTR ? 'Tüm özellikler aktif. Sınırsız erişiminin tadını çıkar!' : 'All features unlocked. Enjoy unlimited access!'}
-            </Text>
-          </View>
-
-          <View style={[s.featureListCard, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-            <Text style={[s.featureListTitle, { color: c.offWhite }]}>
-              {isTR ? 'Aktif Özellikler' : 'Active Features'}
-            </Text>
-            {comparison.pro.features.map((f, i) => (
-              <View key={i} style={[s.featureRow, i > 0 && { borderTopWidth: 1, borderTopColor: c.cardBorder + '50' }]}>
-                <View style={[s.featureCheck, { backgroundColor: c.emerald + '15' }]}>
-                  <Check size={12} color={c.emerald} strokeWidth={3} />
-                </View>
-                <Text style={[s.featureText, { color: c.offWhite }]}>{f.text}</Text>
-              </View>
-            ))}
-          </View>
-
-          <TouchableOpacity
-            style={[s.cancelBtn, { backgroundColor: c.red + '10', borderColor: c.red + '20' }]}
-            onPress={handleCancel}
-            activeOpacity={0.8}
-          >
-            <Text style={[s.cancelBtnText, { color: c.red }]}>
-              {t.cancelSubscription}
-            </Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </View>
-    );
-  }
-
-  return (
-    <View style={[s.container, { backgroundColor: c.base }]}>
-      <StatusBar barStyle={c.statusBarStyle} />
-
-      <Animated.View style={{ flex: 1, opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
-        {}
-        <View style={s.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={[s.closeBtn, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-            <X size={20} color={c.offWhite} />
-          </TouchableOpacity>
-        </View>
-
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-          {}
-          <View style={s.hero}>
-            <View style={[s.heroIcon, { backgroundColor: c.emerald + '15' }]}>
-              <Sparkles size={32} color={c.emerald} />
-            </View>
-            <Text style={[s.heroTitle, { color: c.offWhite }]}>
-              {isTR ? 'Luxtra Pro' : 'Luxtra Pro'}
-            </Text>
-            <Text style={[s.heroSub, { color: c.subtle }]}>
-              {isTR ? 'Hayatının kontrolünü tamamen ele al' : 'Take full control of your life'}
-            </Text>
-          </View>
-
-          {}
-          <View style={[s.fomoBanner, { backgroundColor: c.amber + '15', borderColor: c.amber + '30' }]}>
-            <Text style={[s.fomoText, { color: c.amber }]}>
-              {[
-                isTR ? '\ud83d\udd25 S\u0131n\u0131rl\u0131 S\u00fcre: \u0130lk 1000 kullan\u0131c\u0131ya \u00f6zel indirim!' : '\ud83d\udd25 Limited Time: Special discount for the first 1000 users!',
-                isTR ? '\u26a1 Bug\u00fcn abone olan 47 ki\u015fi tasarruf etmeye ba\u015flad\u0131!' : '\u26a1 47 people started saving today!',
-                isTR ? '\ud83d\udcb0 Pro kullan\u0131c\u0131lar ortalama ayda \u20ba650 tasarruf ediyor' : '\ud83d\udcb0 Pro users save an average of $45/month',
-                isTR ? '\ud83c\udf1f 7 g\u00fcn \u00fccretsiz dene, risk yok!' : '\ud83c\udf1f 7 days free trial, no risk!',
-              ][Math.floor(Date.now() / 60000) % 4]}
-            </Text>
-          </View>
-
-          {}
-          <View style={[s.testimonialCard, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-            {(() => {
-              const testimonials = isTR ? [
-                { text: '"Pro\'ya ge\u00e7tikten sonra gereksiz abonelikleri iptal ederek ayda \u20ba800 tasarruf ettim. Kesinlikle harika!"', author: '\u2014 Ahmet Y., \u0130stanbul' },
-                { text: '"T\u00fcm aboneliklerimi tek yerden takip ediyorum. Art\u0131k hi\u00e7bir \u00f6demeyi ka\u00e7\u0131rm\u0131yorum!"', author: '\u2014 Elif K., Ankara' },
-                { text: '"AI analizleri sayesinde hangi aboneliklerimin gereksiz oldu\u011funu g\u00f6rd\u00fcm."', author: '\u2014 Mert S., \u0130zmir' },
-              ] : [
-                { text: '"I saved $50/mo by tracking my unused subs. Totally worth it!"', author: '\u2014 Sarah J., NY' },
-                { text: '"The AI insights helped me cut 3 subscriptions I forgot about!"', author: '\u2014 Mike R., LA' },
-                { text: '"Best finance app I\'ve used. Clean, simple, powerful."', author: '\u2014 Emily T., London' },
-              ];
-              const t_ = testimonials[Math.floor(Date.now() / 120000) % testimonials.length];
-              return (
-                <>
-                  <Text style={[s.testimonialText, { color: c.offWhite }]}>{t_.text}</Text>
-                  <Text style={[s.testimonialAuthor, { color: c.subtle }]}>{t_.author}</Text>
-                </>
-              );
-            })()}
-          </View>
-
-          {}
-          <View style={s.compSection}>
-            <View style={s.compHeader}>
-              <View style={{ flex: 1 }} />
-              <View style={s.compColHeader}>
-                <Text style={[s.compColTitle, { color: c.subtle }]}>{comparison.free.title}</Text>
-              </View>
-              <View style={[s.compColHeader, s.compColPro, { backgroundColor: c.emerald + '10', borderColor: c.emerald + '30' }]}>
-                <Crown size={12} color={c.emerald} />
-                <Text style={[s.compColTitle, { color: c.emerald }]}>{comparison.pro.title}</Text>
-              </View>
-            </View>
-
-            {comparison.free.features.map((freeFeature, i) => {
-              const proFeature = comparison.pro.features[i];
-              return (
-                <View key={i} style={[s.compRow, { backgroundColor: i % 2 === 0 ? c.card : c.sectionBg, borderColor: c.cardBorder }]}>
-                  <Text style={[s.compFeatureText, { color: c.offWhite }]} numberOfLines={1}>{freeFeature.text}</Text>
-                  <View style={s.compCheck}>
-                    {freeFeature.included ? (
-                      <View style={[s.checkCircle, { backgroundColor: c.emerald + '20' }]}>
-                        <Check size={10} color={c.emerald} strokeWidth={3} />
-                      </View>
-                    ) : (
-                      <View style={[s.xCircle, { backgroundColor: c.red + '15' }]}>
-                        <X size={10} color={c.red} strokeWidth={3} />
-                      </View>
-                    )}
-                  </View>
-                  <View style={[s.compCheck, { backgroundColor: c.emerald + '05' }]}>
-                    {proFeature && proFeature.included ? (
-                      <View style={[s.checkCircle, { backgroundColor: c.emerald + '20' }]}>
-                        <Check size={10} color={c.emerald} strokeWidth={3} />
-                      </View>
-                    ) : (
-                      <View style={[s.xCircle, { backgroundColor: c.red + '15' }]}>
-                        <X size={10} color={c.red} strokeWidth={3} />
-                      </View>
-                    )}
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-
-          {}
-          <View style={s.benefitsSection}>
-            <Text style={[s.sectionLabel, { color: c.subtle }]}>
-              {isTR ? 'PRO AVANTAJLARI' : 'PRO BENEFITS'}
-            </Text>
-            <View style={s.benefitsGrid}>
-              {[
-                { icon: <Zap size={20} color={c.emerald} />, title: isTR ? 'Sınırsız Takip' : 'Unlimited Tracking', sub: isTR ? 'Abonelik ve sorumluluk limiti yok' : 'No subscription or task limits' },
-                { icon: <Sparkles size={20} color={c.blue} />, title: isTR ? 'AI Önerileri' : 'AI Insights', sub: isTR ? 'Kişisel finansal asistan' : 'Personal financial assistant' },
-                { icon: <Shield size={20} color={c.purple} />, title: isTR ? 'Bütçe Takibi' : 'Budget Tracking', sub: isTR ? 'Harcamalarını kontrol et' : 'Monitor your spending' },
-              ].map((b, i) => (
-                <View key={i} style={[s.benefitCard, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-                  <View style={[s.benefitIcon, { backgroundColor: c.sectionBg }]}>
-                    {b.icon}
-                  </View>
-                  <Text style={[s.benefitTitle, { color: c.offWhite }]}>{b.title}</Text>
-                  <Text style={[s.benefitSub, { color: c.subtle }]}>{b.sub}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-
-          {}
-          <View style={s.pricingSection}>
-            <Text style={[s.sectionLabel, { color: c.subtle }]}>
-              {isTR ? 'PLAN SEÇ' : 'CHOOSE YOUR PLAN'}
-            </Text>
-
-            {!pricesAvailable ? (
-              <View style={[s.planCard, { backgroundColor: c.card, borderColor: c.cardBorder, justifyContent: 'center', alignItems: 'center', paddingVertical: 24 }]}>
-                <Text style={[s.planDesc, { color: c.subtle, textAlign: 'center' }]}>
-                  {loading
-                    ? (isTR ? 'Fiyatlar yükleniyor...' : 'Loading prices...')
-                    : (isTR ? 'Fiyatlar şu anda alınamıyor. Lütfen internet bağlantınızı kontrol edin.' : 'Prices are currently unavailable. Please check your internet connection.')}
-                </Text>
-              </View>
-            ) : (
-              <>
-                {}
-                <TouchableOpacity
-                  style={[s.planCard, {
-                    backgroundColor: c.card,
-                    borderColor: plan === 'monthly' ? c.emerald : c.cardBorder,
-                    borderWidth: plan === 'monthly' ? 2 : 1,
-                  }]}
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setPlan('monthly'); }}
-                  activeOpacity={0.8}
-                >
-                  <View style={[s.planRadio, { borderColor: plan === 'monthly' ? c.emerald : c.cardBorder }]}>
-                    {plan === 'monthly' && <View style={[s.planRadioInner, { backgroundColor: c.emerald }]} />}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[s.planTitle, { color: c.offWhite }]}>
-                      {isTR ? 'Aylık' : 'Monthly'}
-                    </Text>
-                    <Text style={[s.planDesc, { color: c.subtle }]}>
-                      {isTR ? 'Her ay yenilenir' : 'Renews every month'}
-                    </Text>
-                  </View>
-                  <Text style={[s.planPrice, { color: c.offWhite }]}>{monthlyPrice}</Text>
-                  <Text style={[s.planPeriod, { color: c.subtle }]}>/{isTR ? 'ay' : 'mo'}</Text>
-                </TouchableOpacity>
-
-                {}
-                <TouchableOpacity
-                  style={[s.planCard, {
-                    backgroundColor: c.card,
-                    borderColor: plan === 'yearly' ? c.emerald : c.cardBorder,
-                    borderWidth: plan === 'yearly' ? 2 : 1,
-                  }]}
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setPlan('yearly'); }}
-                  activeOpacity={0.8}
-                >
-                  <View style={[s.planRadio, { borderColor: plan === 'yearly' ? c.emerald : c.cardBorder }]}>
-                    {plan === 'yearly' && <View style={[s.planRadioInner, { backgroundColor: c.emerald }]} />}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[s.planTitle, { color: c.offWhite }]}>
-                      {isTR ? 'Yıllık' : 'Yearly'}
-                    </Text>
-                    <Text style={[s.planDesc, { color: c.subtle }]}>
-                      {isTR ? 'Her yıl yenilenir' : 'Renews every year'}
-                    </Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={[s.planPrice, { color: c.offWhite }]}>{yearlyPrice}</Text>
-                    {yearlySaving && (
-                      <View style={[s.saveBadge, { backgroundColor: c.emerald + '18' }]}>
-                        <Text style={[s.saveText, { color: c.emerald }]}>{yearlySaving}</Text>
-                      </View>
-                    )}
-                  </View>
-                </TouchableOpacity>
-              </>
-            )}
-          </View>
-
-          {}
-          <View style={s.ctaSection}>
-            <TouchableOpacity
-              style={[s.ctaBtn, { backgroundColor: c.emerald, opacity: (loading || !pricesAvailable) ? 0.7 : 1 }]}
-              onPress={handlePurchase}
-              activeOpacity={0.85}
-              disabled={loading || !pricesAvailable}
-            >
-              {loading ? (
-                <Text style={s.ctaBtnText}>...</Text>
-              ) : (
-                <>
-                  <Crown size={18} color="#0F1419" />
-                  <Text style={s.ctaBtnText}>
-                    {isTR ? '7 Gün Ücretsiz Dene' : 'Start 7-Day Free Trial'}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={{ marginTop: 16 }}
-              onPress={handleRestore}
-              disabled={loading}
-            >
-              <Text style={{ color: c.subtle, fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' }}>
-                {isTR ? 'Satın Alımları Geri Yükle' : 'Restore Purchases'}
-              </Text>
-            </TouchableOpacity>
-
-            <Text style={[s.ctaNote, { color: c.dim, textAlign: 'center', lineHeight: 18 }]}>
-              {isTR
-                ? `7 günlük ücretsiz deneme sürenizden sonra ${plan === 'monthly' ? monthlyPrice : yearlyPrice} tutarında faturalandırılırsınız. İstediğin zaman Google Play ayarlarından iptal edebilirsin.`
-                : `After your 7-day free trial, you will be charged ${plan === 'monthly' ? monthlyPrice : yearlyPrice}. Cancel anytime in Google Play settings.`}
-            </Text>
-          </View>
-
-          {}
-          <View style={[s.freeNote, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-            <Text style={[s.freeNoteTitle, { color: c.offWhite }]}>
-              {isTR ? '🆓 Ücretsiz olarak devam et' : '🆓 Continue for free'}
-            </Text>
-            <Text style={[s.freeNoteDesc, { color: c.subtle }]}>
-              {isTR
-                ? `${FREE_LIMITS.maxSubscriptions} abonelik ve ${FREE_LIMITS.maxResponsibilities} sorumluluk takip edebilirsin.`
-                : `Track up to ${FREE_LIMITS.maxSubscriptions} subscriptions and ${FREE_LIMITS.maxResponsibilities} responsibilities.`}
-            </Text>
-          </View>
-        </ScrollView>
-      </Animated.View>
-    </View>
-  );
+function Benefits({active}:{active:boolean}){
+  const c=useThemeColors();
+  const [expanded,toggle]=useState(active);
+  const Arrow=expanded?ChevronUp:ChevronDown;
+  const features=[
+    uiText('Unlimited subscriptions','Sınırsız abonelik takibi'),
+    uiText('Unlimited responsibilities','Sınırsız sorumluluk takibi'),
+    uiText('Unlimited AI Assistant','Sınırsız AI Asistanı'),
+    uiText('Recurring tasks','Tekrarlayan görevler'),
+    uiText('Advanced Filter & Calendar','Gelişmiş filtreler ve takvim'),
+    uiText('Export Data (CSV/PDF)','Veri dışa aktarma (CSV/PDF)'),
+  ];
+  return <View style={[panel(c),{gap:10,paddingVertical:10}]}>
+    <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>toggle(!expanded)} style={[line,{minHeight:44}]}>
+      <Text style={[type.value,{color:c.offWhite,flex:1}]}>{active?uiText('Active Features','Aktif Özellikler'):uiText('Compare plans','Planları karşılaştır')}</Text>
+      <Arrow {...icon} color={c.muted}/>
+    </TouchableOpacity>
+    {expanded&&<View style={{gap:12,paddingBottom:8}}>
+      {!active&&<>
+        <Text style={[type.button,{color:c.offWhite}]}>{uiText('Free','Ücretsiz')}</Text>
+        <Text style={[type.body,{color:c.muted}]}>{uiText('Track up to {0} subscriptions and {1} responsibilities.','{0} abonelik ve {1} sorumluluk takip edebilirsin.',[FREE_LIMITS.maxSubscriptions,FREE_LIMITS.maxResponsibilities])}</Text>
+        <Text style={[type.small,{color:c.muted}]}>{uiText('AI Insights (3/month)','AI Analiz (Ayda 3 Soru)')} · {uiText('Reminders','Hatırlatıcılar')} · {uiText('Activity history','İşlem geçmişi')}</Text>
+        <View style={{height:1,backgroundColor:c.cardBorder}}/>
+        <Text style={[type.button,{color:c.emerald}]}>Luxtra Pro</Text>
+      </>}
+      {features.map(label=><View key={label} style={line}>
+        <Check size={18} color={c.emerald}/><Text style={[type.body,{color:c.offWhite,flex:1}]}>{label}</Text>
+      </View>)}
+    </View>}
+  </View>;
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, paddingTop: Platform.OS === 'ios' ? 60 : 44 },
-  headerRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 20, marginBottom: 8 },
-  closeBtn: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
-  hero: { alignItems: 'center', paddingHorizontal: 20, marginBottom: 20 },
-  heroIcon: { width: 72, height: 72, borderRadius: 36, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
-  heroTitle: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5, marginBottom: 6 },
-  heroSub: { fontSize: 15, fontWeight: '500', textAlign: 'center' },
-  fomoBanner: { marginHorizontal: 20, padding: 12, borderRadius: 12, borderWidth: 1, alignItems: 'center', marginBottom: 16 },
-  fomoText: { fontSize: 13, fontWeight: '700' },
-  testimonialCard: { marginHorizontal: 20, padding: 16, borderRadius: 14, borderWidth: 1, marginBottom: 28 },
-  testimonialText: { fontSize: 14, fontStyle: 'italic', fontWeight: '500', marginBottom: 8, lineHeight: 20 },
-  testimonialAuthor: { fontSize: 12, fontWeight: '600', textAlign: 'right' },
-  compSection: { marginHorizontal: 20, marginBottom: 28, borderRadius: 16, overflow: 'hidden' },
-  compHeader: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12 },
-  compColHeader: { width: 60, alignItems: 'center', paddingVertical: 6, borderRadius: 8 },
-  compColPro: { borderWidth: 1, flexDirection: 'row', gap: 4, width: 74, justifyContent: 'center' },
-  compColTitle: { fontSize: 11, fontWeight: '700' },
-  compRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12, borderBottomWidth: 0.5 },
-  compFeatureText: { flex: 1, fontSize: 12, fontWeight: '500' },
-  compCheck: { width: 60, alignItems: 'center' },
-  checkCircle: { width: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
-  xCircle: { width: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
-  benefitsSection: { paddingHorizontal: 20, marginBottom: 28 },
-  sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2, marginBottom: 12, marginLeft: 4 },
-  benefitsGrid: { gap: 10 },
-  benefitCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, padding: 16, borderWidth: 1, gap: 14 },
-  benefitIcon: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  benefitTitle: { fontSize: 14, fontWeight: '700', flex: 1 },
-  benefitSub: { fontSize: 11, fontWeight: '500', width: 120, textAlign: 'right' },
-  pricingSection: { paddingHorizontal: 20, marginBottom: 28 },
-  planCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, padding: 18, gap: 14, marginBottom: 10 },
-  planRadio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, justifyContent: 'center', alignItems: 'center' },
-  planRadioInner: { width: 12, height: 12, borderRadius: 6 },
-  planTitle: { fontSize: 16, fontWeight: '700' },
-  planDesc: { fontSize: 12, fontWeight: '500', marginTop: 2 },
-  planPrice: { fontSize: 20, fontWeight: '700', letterSpacing: -0.5 },
-  planPeriod: { fontSize: 13, fontWeight: '600', marginLeft: 2 },
-  saveBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, marginTop: 4 },
-  saveText: { fontSize: 10, fontWeight: '700' },
-  ctaSection: { paddingHorizontal: 20, marginBottom: 20, alignItems: 'center' },
-  ctaBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, width: '100%', paddingVertical: 18, borderRadius: 16 },
-  ctaBtnText: { color: '#0F1419', fontSize: 17, fontWeight: '800' },
-  ctaNote: { fontSize: 12, fontWeight: '500', marginTop: 10 },
-  freeNote: { marginHorizontal: 20, borderRadius: 14, padding: 18, borderWidth: 1, alignItems: 'center', marginBottom: 40 },
-  freeNoteTitle: { fontSize: 14, fontWeight: '700', marginBottom: 4 },
-  freeNoteDesc: { fontSize: 12, fontWeight: '500', textAlign: 'center' },
-  proActiveContent: { paddingHorizontal: 20, paddingBottom: 60 },
-  proActiveCard: { alignItems: 'center', borderRadius: 20, padding: 32, borderWidth: 1, marginBottom: 24 },
-  proBadgeL: { width: 72, height: 72, borderRadius: 36, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
-  proActiveTitle: { fontSize: 24, fontWeight: '800', marginBottom: 8 },
-  proActiveSub: { fontSize: 14, fontWeight: '500', textAlign: 'center' },
-  featureListCard: { borderRadius: 16, borderWidth: 1, overflow: 'hidden', marginBottom: 24 },
-  featureListTitle: { fontSize: 15, fontWeight: '700', padding: 16, paddingBottom: 0, marginBottom: 8 },
-  featureRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  featureCheck: { width: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
-  featureText: { fontSize: 14, fontWeight: '500' },
-  cancelBtn: { borderRadius: 14, padding: 16, borderWidth: 1, alignItems: 'center' },
-  cancelBtnText: { fontSize: 15, fontWeight: '700' },
-});
+export default function PaywallScreen(){
+  const owner=useStore(s=>s.ownerId);
+  return <Membership key={owner}/>;
+}
+
+function Membership(){
+  const {user,ownerId,upgradeToPro,restorePurchases,cancelPro,refreshProStatus}=useStore();
+  const safe=useSafeAreaInsets(),router=useRouter(),c=useThemeColors();
+  const active=!!user?.isPro&&user.proStatus==='verified';
+  const free=user?.proStatus==='verified'&&!user.isPro;
+  const verified=user?.proStatus==='verified';
+  const [packages,setPackages]=useState<PurchasesPackage[]>([]);
+  const [choice,choose]=useState(0);
+  const [attempt,retry]=useState(0);
+  const [loading,setLoading]=useState(true);
+  const [failed,setFailed]=useState(false);
+  const [work,setWork]=useState('');
+  const lock=useRef(false);
+  useEffect(()=>{
+    if(active||!verified||expoGo)return;
+    let current=true;
+    setLoading(true);setFailed(false);setPackages([]);choose(0);
+    void (async()=>{
+      try{
+        const {PurchaseService}=await import('../src/services/purchaseService');
+        const plans=availablePlans(await PurchaseService.getPackages());
+        if(current)setPackages(plans);
+      }catch{if(current)setFailed(true);}
+      finally{if(current)setLoading(false);}
+    })();
+    return ()=>{current=false};
+  },[attempt,active,verified]);
+
+  const selected=packages[choice];
+  const discount=yearlySavings(packages);
+  const busy=!!work;
+  const run=async(kind:'buy'|'restore'|'manage'|'check')=>{
+    if(lock.current||useStore.getState().ownerId!==ownerId)return;
+    lock.current=true;setWork(kind);
+    try{
+      if(kind==='manage'){await cancelPro();return;}
+      if(kind==='check'){await refreshProStatus();return;}
+      if(expoGo||!ownerId)return;
+      if(kind==='buy'&&(!selected||!verified||active||loading))return;
+      const ok=kind==='buy'?await upgradeToPro(selected):await restorePurchases();
+      const state=useStore.getState();
+      if(state.ownerId!==ownerId)return;
+      if(state.user?.proStatus!=='verified')return;
+      if(!ok){
+        if(kind==='restore')Alert.alert(uiText('Info','Bilgi'),uiText('No active subscription found.','Aktif bir abonelik bulunamadı.'));
+        return;
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert(uiText('Success','Başarılı'),kind==='buy'?uiText('Pro membership activated!','Pro üyeliğiniz aktif edildi!'):uiText('Purchases restored! Pro activated.','Satın alımlar geri yüklendi! Pro aktif.'));
+    }catch{
+      if(useStore.getState().ownerId!==ownerId)return;
+      Alert.alert(uiText('Error','Hata'),kind==='manage'?uiText('Could not open subscription management.','Abonelik yönetimi açılamadı.'):
+        kind==='restore'?uiText('Restore failed.','Geri yükleme başarısız oldu.'):
+        kind==='check'?uiText('Could not load. Retry.','Yüklenemedi. Tekrar dene.'):
+        uiText('An error occurred during purchase. Please try again.','Satın alma işlemi sırasında bir hata oluştu. Lütfen tekrar deneyin.'));
+    }finally{lock.current=false;setWork('');}
+  };
+  const primary=action(c,'primary'),secondary=action(c,'secondary');
+  const manage=active?primary:secondary;
+  const retryButton=(onPress:()=>void)=><TouchableOpacity accessibilityRole="button" disabled={busy} onPress={onPress} style={secondary.surface}>
+    {work==='check'?<ActivityIndicator color={c.emerald}/>:<RefreshCw size={17} color={c.emerald}/>}
+    <Text style={[type.button,{color:c.emerald}]}>{uiText('Retry','Tekrar dene')}</Text>
+  </TouchableOpacity>;
+
+  return <View style={{flex:1,backgroundColor:c.base,paddingTop:safe.top+6}}>
+    <StatusBar barStyle={c.statusBarStyle}/>
+    <ScrollView contentContainerStyle={{alignSelf:'center',width:'100%',maxWidth:680,paddingHorizontal:20,gap:16,paddingBottom:safe.bottom+36}}>
+      <View style={line}>
+        <Crown size={26} color={c.emerald}/>
+        <Text accessibilityRole="header" style={[type.title,{color:c.offWhite,flex:1}]}>Luxtra Pro</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={uiText('Cancel','İptal')} onPress={()=>router.back()} style={{padding:12}}>
+          <X {...icon} color={c.muted}/>
+        </TouchableOpacity>
+      </View>
+      {active?<View style={[panel(c),{gap:8}]}>
+        <View style={line}><Check {...icon} color={c.emerald}/><Text style={[type.heading,{color:c.emerald}]}>{uiText('Pro Member','Pro Üye')}</Text></View>
+        <Text style={[type.body,{color:c.muted}]}>{uiText('All features unlocked. Enjoy unlimited access!','Tüm özellikler aktif. Sınırsız erişiminin tadını çıkar!')}</Text>
+      </View>:<>
+        <Text style={[type.body,{color:c.muted,lineHeight:22}]}>{uiText('Unlimited Tracking','Sınırsız Takip')} · {uiText('Unlimited AI Assistant','Sınırsız AI Asistanı')} · {uiText('Advanced Filter & Calendar','Gelişmiş filtreler ve takvim')}</Text>
+        {!verified?<View style={[panel(c),{gap:12}]}>
+          <Text style={[type.body,{color:c.muted}]}>{user?.proStatus==='pending'?uiText('Checking membership','Üyelik kontrol ediliyor'):uiText('Could not load. Retry.','Yüklenemedi. Tekrar dene.')}</Text>
+          {retryButton(()=>run('check'))}
+        </View>:expoGo?<View style={panel(c)}>
+          <Text style={[type.body,{color:c.muted}]}>{uiText('Store purchases are unavailable in Expo Go.','Expo Go’da mağaza fiyatları ve satın alma işlemleri kullanılamıyor.')}</Text>
+        </View>:loading?<View style={line}>
+          <ActivityIndicator color={c.emerald}/><Text style={[type.body,{color:c.muted}]}>{uiText('Loading prices...','Fiyatlar yükleniyor...')}</Text>
+        </View>:!selected?<View style={[panel(c),{gap:12}]}>
+          <Text style={[type.body,{color:c.muted}]}>{failed?uiText('Prices are currently unavailable. Please check your internet connection.','Fiyatlar şu anda alınamıyor. Lütfen internet bağlantınızı kontrol edin.'):uiText('No plans available','Kullanılabilir plan yok')}</Text>
+          {retryButton(()=>retry(n=>n+1))}
+        </View>:<>
+          <Text style={[type.button,{color:c.muted}]}>{uiText('CHOOSE YOUR PLAN','PLAN SEÇ')}</Text>
+          {packages.map((pkg,index)=>{
+            const monthly=pkg.packageType==='MONTHLY',chosen=index===choice;
+            return <TouchableOpacity key={pkg.packageType} accessibilityRole="radio" accessibilityState={{checked:chosen,disabled:busy}}
+              disabled={busy} onPress={()=>choose(index)}
+              style={[panel(c),line,{borderColor:chosen?c.emerald:c.cardBorder,backgroundColor:chosen?c.emerald+'10':c.card}]}>
+              <View style={{width:22,height:22,borderWidth:1,borderRadius:11,borderColor:chosen?c.emerald:c.muted,alignItems:'center',justifyContent:'center'}}>
+                {chosen&&<View style={{width:12,height:12,borderRadius:6,backgroundColor:c.emerald}}/>}
+              </View>
+              <View style={[line,{flex:1,flexWrap:'wrap',justifyContent:'space-between'}]}>
+                <View style={{gap:5,flexShrink:1}}>
+                  <Text style={[type.value,{color:c.offWhite}]}>{monthly?uiText('Monthly','Aylık'):uiText('Yearly','Yıllık')}</Text>
+                  <Text style={[type.small,{color:c.muted}]}>{monthly?uiText('Renews every month','Her ay yenilenir'):uiText('Renews every year','Her yıl yenilenir')}</Text>
+                </View>
+                <View style={{gap:4,flexShrink:1}}>
+                  <Text style={[type.heading,type.numeric,{color:c.offWhite}]}>{pkg.product.priceString}</Text>
+                  {!monthly&&!!discount&&<Text style={[type.small,{color:c.emerald}]}>{uiText('Save {0}%','%{0} tasarruf',[discount])}</Text>}
+                </View>
+              </View>
+            </TouchableOpacity>;
+          })}
+          <Text style={[type.small,{color:c.muted,lineHeight:20}]}>{uiText('Selected plan: {0} / {1}. Subscription renews automatically. Manage it in {2} settings. Any trial or discount terms appear in the purchase confirmation.','Seçtiğin plan {0} / {1} tutarında otomatik yenilenir. Aboneliğini {2} ayarlarından yönetebilirsin. Varsa deneme ve indirim koşulları satın alma onayında gösterilir.',[selected.product.priceString,selected.packageType==='MONTHLY'?uiText('mo','ay'):uiText('yr','yıl'),Platform.OS==='ios'?'App Store':'Google Play'])}</Text>
+          <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={()=>run('buy')} style={primary.surface}>
+            {work==='buy'&&<ActivityIndicator color={primary.ink}/>}
+            <Text style={[type.button,{color:primary.ink,flexShrink:1}]}>{uiText('Continue with selected plan','Seçili planla devam et')}</Text>
+          </TouchableOpacity>
+        </>}
+      </>}
+      {!active&&!expoGo&&<TouchableOpacity accessibilityRole="button" onPress={()=>run('restore')} disabled={busy} style={secondary.surface}>
+        {work==='restore'?<ActivityIndicator color={c.emerald}/>:<RefreshCw size={17} color={c.emerald}/>}
+        <Text style={[type.button,{color:c.offWhite,flexShrink:1}]}>{uiText('Restore Purchases','Satın Alımları Geri Yükle')}</Text>
+      </TouchableOpacity>}
+      <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={()=>run('manage')} style={manage.surface}>
+        {work==='manage'?<ActivityIndicator color={manage.ink}/>:<Settings size={18} color={manage.ink}/>}
+        <Text style={[type.button,{color:manage.ink,flexShrink:1}]}>{uiText('Manage Subscription','Aboneliği Yönet')}</Text>
+      </TouchableOpacity>
+      <Benefits key={String(active)} active={active}/>
+      {free&&<TouchableOpacity accessibilityRole="button" onPress={()=>router.back()} style={{minHeight:44,alignItems:'center',justifyContent:'center'}}>
+        <Text style={[type.button,{color:c.muted}]}>{uiText('Continue for free','Ücretsiz devam et')}</Text>
+      </TouchableOpacity>}
+    </ScrollView>
+  </View>;
+}

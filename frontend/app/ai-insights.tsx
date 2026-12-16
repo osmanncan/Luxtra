@@ -1,488 +1,180 @@
-import { useRouter } from 'expo-router';
-import {
-    ArrowLeft,
-    Bot,
-    Crown,
-    Lightbulb,
-    RefreshCw,
-    Send,
-    Sparkles,
-    TrendingUp,
-    Zap,
-} from 'lucide-react-native';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-    ActivityIndicator,
-    Alert,
-    Animated,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
-} from 'react-native';
-import { getAIInsight } from '../src/services/aiService';
-import { useThemeColors } from '../src/store/theme';
-import { translations } from '../src/store/translations';
-import { CURRENCIES, useStore } from '../src/store/useStore';
+import {useToday,watchDate} from '../src/hooks/useToday';
+import {type ComponentRef,useCallback,useMemo,useRef,useState} from 'react';
+import {ActivityIndicator,Keyboard,KeyboardAvoidingView,Platform,ScrollView,StatusBar,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {useFocusEffect,useRouter} from 'expo-router';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {ArrowLeft,ChevronDown,ChevronUp,Shield,Send,Sparkles} from 'lucide-react-native';
+import {useValuedSubscriptions} from '../src/hooks/useValuedSubscriptions';
+import CurrencyUnavailable from '../src/components/CurrencyUnavailable';
+import {getAIInsight,insightBasis,refreshAIQuota} from '../src/services/aiService';
+import {useThemeColors} from '../src/store/theme';
+import {translations} from '../src/store/translations';
+import {SUB_CATEGORIES,useStore} from '../src/store/useStore';
+import {uiText} from '../src/store/uiText';
+import {money} from '../src/utils/overview';
+import {action,icon,panel,type} from '../src/store/design';
 
-export default function AIInsightsScreen() {
-    const router = useRouter();
-    const { subscriptions, tasks, language, user, currency, freeAiQuestionsUsed, canAskAiFree, useAiQuestion, unlockAchievement, achievements } = useStore();
-    const c = useThemeColors();
-    const t = translations[language].ai;
-    const isPro = user?.isPro ?? false;
-    const isTR = language === 'tr';
-    const freeRemaining = Math.max(0, 3 - freeAiQuestionsUsed);
-    const canAsk = isPro || canAskAiFree();
+type Basis=ReturnType<typeof insightBasis>;
+type Answer={text:string;question:string;basis:Basis};
+const line={flexDirection:'row',alignItems:'center',gap:10} as const;
 
-    const [insight, setInsight] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
-    const [question, setQuestion] = useState('');
-
-    const fadeAnim = useRef(new Animated.Value(0)).current;
-    const pulseAnim = useRef(new Animated.Value(1)).current;
-
-    useEffect(() => {
-        Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
-        
-        Animated.loop(
-            Animated.sequence([
-                Animated.timing(pulseAnim, { toValue: 1.1, duration: 1000, useNativeDriver: true }),
-                Animated.timing(pulseAnim, { toValue: 1, duration: 1000, useNativeDriver: true }),
-            ])
-        ).start();
-    }, []);
-    useEffect(() => {
-        if (isPro || canAskAiFree()) {
-            fetchInsight(undefined, true); 
-        }
-    }, [isPro]);
-
-    const fetchInsight = useCallback(async (customQ?: string, isAutoLoad?: boolean) => {
-        
-        if (!isPro && !isAutoLoad) {
-            const allowed = useAiQuestion();
-            if (!allowed) {
-                Alert.alert(
-                    isTR ? 'AI Hakkın Doldu' : 'AI Quota Reached',
-                    isTR ? 'Bu ay 3 ücretsiz AI sorunu kullandın. Sınırsız erişim için Pro\'ya geç!' : 'You\'ve used your 3 free AI questions this month. Upgrade to Pro for unlimited access!',
-                    [
-                        { text: isTR ? 'Tamam' : 'OK', style: 'cancel' },
-                        { text: isTR ? 'Pro\'ya Geç' : 'Go Pro', onPress: () => router.push('/modal' as any) },
-                    ]
-                );
-                return;
-            }
-        }
-        setLoading(true);
-        try {
-            const result = await getAIInsight(
-                { subscriptions, tasks, language },
-                customQ
-            );
-            setInsight(result);
-            
-            if (!achievements.includes('ai_curious')) unlockAchievement('ai_curious');
-        } catch {
-            setInsight(t.error);
-        }
-        setLoading(false);
-    }, [subscriptions, tasks, language, isPro]);
-
-    const handleAsk = () => {
-        if (question.trim() && canAsk) {
-            fetchInsight(question.trim());
-            setQuestion('');
-        } else if (!canAsk) {
-            router.push('/modal' as any);
-        }
-    };
-    const totalMonthly = subscriptions
-        .filter(s => s.billingCycle === 'monthly')
-        .reduce((a, c_) => a + c_.amount, 0);
-
-    const sortedSubs = [...subscriptions].sort((a, b) => b.amount - a.amount);
-    const topSub = sortedSubs[0];
-    const topCategory = subscriptions.reduce<Record<string, number>>((acc, sub) => {
-        acc[sub.category] = (acc[sub.category] || 0) + sub.amount;
-        return acc;
-    }, {});
-    const sortedCats = Object.entries(topCategory).sort((a, b) => b[1] - a[1]);
-
-    return (
-        <KeyboardAvoidingView
-            style={[s.container, { backgroundColor: c.base }]}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-            <StatusBar barStyle={c.statusBarStyle} />
-
-            <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
-                {}
-                <View style={s.header}>
-                    <TouchableOpacity onPress={() => router.back()} style={[s.backBtn, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-                        <ArrowLeft size={20} color={c.offWhite} />
-                    </TouchableOpacity>
-                    <View style={s.headerCenter}>
-                        <Bot size={20} color={c.emerald} />
-                        <Text style={[s.headerTitle, { color: c.offWhite }]}>{t.title}</Text>
-                    </View>
-                    <View style={{ width: 44 }} />
-                </View>
-
-                <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-                    {}
-                    <View style={[s.heroCard, { backgroundColor: c.emerald + '12', borderColor: c.emerald + '25' }]}>
-                        <Animated.View style={[s.aiIconWrap, { transform: [{ scale: pulseAnim }] }]}>
-                            <Sparkles size={28} color={c.emerald} />
-                        </Animated.View>
-                        <Text style={[s.heroTitle, { color: c.offWhite }]}>{t.title}</Text>
-                    </View>
-
-                    {}
-                    <Text style={[s.sectionLabel, { color: c.subtle }]}>{t.suggestions}</Text>
-                    <View style={s.statsRow}>
-                        <View style={[s.statCard, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-                            <TrendingUp size={16} color={c.emerald} />
-                            <Text style={[s.statLabel, { color: c.subtle }]}>{t.topSpending}</Text>
-                            <Text style={[s.statValue, { color: c.offWhite }]}>
-                                {topSub ? `${topSub.name}` : '—'}
-                            </Text>
-                            <Text style={[s.statAmount, { color: c.emerald }]}>
-                                {topSub ? `${CURRENCIES[currency]?.symbol || '$'}${topSub.amount.toFixed(2)}` : ''}
-                            </Text>
-                        </View>
-                        <View style={[s.statCard, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-                            <Zap size={16} color={c.amber} />
-                            <Text style={[s.statLabel, { color: c.subtle }]}>{t.savingTip}</Text>
-                            <Text style={[s.statValue, { color: c.offWhite }]}>
-                                {sortedCats[0] ? sortedCats[0][0] : '—'}
-                            </Text>
-                            <Text style={[s.statAmount, { color: c.amber }]}>
-                                {sortedCats[0] ? `${CURRENCIES[currency]?.symbol || '$'}${sortedCats[0][1].toFixed(0)}` : ''}
-                            </Text>
-                        </View>
-                    </View>
-
-                    {}
-                    {!isPro && (
-                        <View style={[s.quotaBanner, { backgroundColor: c.emerald + '10', borderColor: c.emerald + '25' }]}>
-                            <Sparkles size={16} color={c.emerald} />
-                            <Text style={[s.quotaText, { color: c.emerald }]}>
-                                {isTR
-                                    ? `Bu ay ${freeRemaining}/3 ücretsiz AI sorun kaldı`
-                                    : `${freeRemaining}/3 free AI questions remaining`}
-                            </Text>
-                            <TouchableOpacity onPress={() => router.push('/modal' as any)}>
-                                <Text style={[s.quotaUpgrade, { color: c.amber }]}>
-                                    {isTR ? 'Sınırsız →' : 'Unlimited →'}
-                                </Text>
-                            </TouchableOpacity>
-                        </View>
-                    )}
-
-                    {}
-                    <Text style={[s.sectionLabel, { color: c.subtle }]}>{t.insight}</Text>
-                    <View style={[s.insightCard, { backgroundColor: c.card, borderColor: c.cardBorder, overflow: 'hidden' }]}>
-                        {!canAsk && !insight ? (
-                            <View>
-                                <Text style={[s.insightText, { color: c.offWhite, opacity: 0.15 }]} numberOfLines={5}>
-                                    {isTR
-                                        ? 'Burada harcamalarına göre oluşturulan özel yapay zeka analizlerin yer alır. Bütçeni daha iyi yönetmek için tavsiyeler, aylık abonelik optimizasyonları ve daha fazlasını görmek için Pro özelliklerini açabilirsin.'
-                                        : 'This area contains personalized AI analysis based on your spending. Unlock Pro features for unlimited budget management recommendations and subscription optimizations.'}
-                                </Text>
-                                <View style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center', backgroundColor: c.base + 'C0' }]}>
-                                    <TouchableOpacity onPress={() => router.push('/modal' as any)} style={{ alignItems: 'center' }}>
-                                        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.amber + '20', justifyContent: 'center', alignItems: 'center', marginBottom: 8 }}>
-                                            <Crown size={20} color={c.amber} />
-                                        </View>
-                                        <Text style={{ color: c.offWhite, fontWeight: '700', fontSize: 15, marginBottom: 4 }}>
-                                            {isTR ? 'Sınırsız AI Erişimi' : 'Unlimited AI Access'}
-                                        </Text>
-                                        <Text style={{ color: c.subtle, fontWeight: '500', fontSize: 13, textAlign: 'center', paddingHorizontal: 20 }}>
-                                            {isTR ? 'Bu ayki ücretsiz hakların doldu. Pro ile sınırsız sor!' : 'Monthly free questions used up. Go Pro for unlimited!'}
-                                        </Text>
-                                    </TouchableOpacity>
-                                </View>
-                            </View>
-                        ) : loading ? (
-                            <View style={s.loadingWrap}>
-                                <ActivityIndicator size="small" color={c.emerald} />
-                                <Text style={[s.loadingText, { color: c.subtle }]}>{t.analyzing}</Text>
-                            </View>
-                        ) : insight ? (
-                            <View>
-                                <View style={s.insightHeaderRow}>
-                                    <Lightbulb size={16} color={c.emerald} />
-                                    <Text style={[s.insightTitle, { color: c.emerald }]}>{t.insight}</Text>
-                                </View>
-                                <Text style={[s.insightText, { color: c.offWhite }]}>{insight}</Text>
-                                <TouchableOpacity
-                                    style={[s.refreshBtn, { backgroundColor: c.emerald + '15' }]}
-                                    onPress={() => fetchInsight()}
-                                    activeOpacity={0.7}
-                                >
-                                    <RefreshCw size={14} color={c.emerald} />
-                                    <Text style={[s.refreshText, { color: c.emerald }]}>
-                                        {t.newInsight}
-                                    </Text>
-                                </TouchableOpacity>
-                            </View>
-                        ) : (
-                            <TouchableOpacity onPress={() => fetchInsight()} style={s.getInsightBtn}>
-                                <Sparkles size={16} color={c.emerald} />
-                                <Text style={[s.getInsightText, { color: c.emerald }]}>{t.getInsight}</Text>
-                            </TouchableOpacity>
-                        )}
-                    </View>
-
-                    {}
-                    {!isPro && (
-                        <TouchableOpacity
-                            style={[s.proCard, { backgroundColor: c.amber + '10', borderColor: c.amber + '25' }]}
-                            onPress={() => router.push('/modal' as any)}
-                            activeOpacity={0.8}
-                        >
-                            <Crown size={20} color={c.amber} />
-                            <View style={{ flex: 1 }}>
-                                <Text style={[s.proTitle, { color: c.amber }]}>
-                                    {isTR ? 'Pro ile Sınırsız AI' : 'Unlimited AI with Pro'}
-                                </Text>
-                                <Text style={[s.proSub, { color: c.subtle }]}>
-                                    {isTR ? 'Kişisel finansal asistanınla her gün konuş' : 'Chat with your personal financial assistant daily'}
-                                </Text>
-                            </View>
-                        </TouchableOpacity>
-                    )}
-                </ScrollView>
-
-                {}
-                <View style={[s.inputBar, { backgroundColor: c.card, borderColor: c.cardBorder }]}>
-                    <TextInput
-                        style={[s.textInput, { color: c.offWhite }]}
-                        value={question}
-                        onChangeText={setQuestion}
-                        placeholder={canAsk
-                            ? t.placeholder
-                            : (isTR ? 'AI hakkın doldu — Pro ile devam et' : 'AI quota reached — upgrade to Pro')}
-                        placeholderTextColor={c.dim}
-                        onSubmitEditing={handleAsk}
-                        returnKeyType="send"
-                        editable={canAsk}
-                    />
-                    <TouchableOpacity
-                        style={[s.sendBtn, { backgroundColor: question.trim() && canAsk ? c.emerald : c.dim }]}
-                        onPress={handleAsk}
-                        disabled={!question.trim()}
-                    >
-                        <Send size={16} color="#FFF" />
-                    </TouchableOpacity>
-                </View>
-            </Animated.View>
-        </KeyboardAvoidingView>
-    );
+function Summary({basis}:{basis:Basis}){
+  const [open,toggle]=useState(false);
+  const c=useThemeColors(),lang=useStore(s=>s.language);
+  const {totalMonthly,sortedSubs,sortedCategories,active,recurring,asOf,currency}=basis;
+  const format=(value:number)=>money(value,currency,lang);
+  const [category,amount]=sortedCategories[0]??[];
+  const Arrow=open?ChevronUp:ChevronDown;
+  return <View style={[panel(c),{gap:10}]}>
+    <Text style={[type.small,{color:c.muted}]}>{uiText('Based on your records on {0}','{0} tarihindeki kayıtlarına göre',[asOf.toLocaleDateString(lang,{day:'numeric',month:'long',year:'numeric'})])}</Text>
+    <View style={[line,{flexWrap:'wrap'}]}>
+      {[[uiText('Monthly average','Aylık ortalama'),totalMonthly],[uiText('Annual estimate','Yıllık tahmin'),totalMonthly*12]].map(([label,value])=>
+        <View key={label} style={{flexGrow:1,flexBasis:126,gap:5}}>
+          <Text style={[type.small,{color:c.muted}]}>{label}</Text>
+          <Text style={[type.heading,type.numeric,{color:c.offWhite}]}>{format(Number(value))}</Text>
+        </View>)}
+    </View>
+    {[basis.late,basis.week].map((period,i)=>i===0&&!period.payments&&!period.tasks?null:
+      <View key={i} style={[line,{flexWrap:'wrap',paddingTop:10,borderTopWidth:1,borderTopColor:c.cardBorder}]}>
+        <View style={{flexGrow:1,flexShrink:1,gap:3}}>
+          <Text style={[type.button,{color:i?c.offWhite:c.amber}]}>{i?uiText('Next 7 days'):uiText('Past due')}</Text>
+          <Text style={[type.small,{color:c.muted}]}>{uiText('{0} payments · {1} tasks',undefined,[period.payments,period.tasks])}</Text>
+        </View>
+        {!!period.payments&&<Text style={[type.button,type.numeric,{color:i?c.emerald:c.amber}]}>{format(period.amount)}</Text>}
+      </View>)}
+    <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>toggle(!open)}
+      style={[line,{minHeight:44,borderTopWidth:1,borderTopColor:c.cardBorder,paddingTop:8}]}>
+      <Text style={[type.button,{flex:1,color:c.emerald}]}>{uiText('Calculation details','Hesaplama ayrıntıları')}</Text>
+      <Arrow {...icon} color={c.emerald}/>
+    </TouchableOpacity>
+    {open&&<>
+      <Text style={[type.button,{color:c.muted}]}>{uiText('Monthly equivalents','Aylık karşılıklar')} · {sortedSubs.length}</Text>
+      {sortedSubs.map(sub=><View key={sub.id} style={line}>
+        <Text style={[type.body,{color:c.offWhite,flex:1}]}>{sub.name}{sub.billingCycle==='yearly'?' · '+uiText('Yearly','Yıllık')+' ÷ 12':''}</Text>
+        <Text style={[type.button,type.numeric,{color:c.offWhite,maxWidth:'48%'}]}>{format(sub.amount)}</Text>
+      </View>)}
+      {!!category&&<Text style={[type.small,type.numeric,{color:c.muted}]}>{uiText('Highest category','En yüksek kategori')} · {Object.prototype.hasOwnProperty.call(SUB_CATEGORIES,category)?uiText(category):category} · {format(amount)}</Text>}
+      <Text style={[type.small,{color:c.muted}]}>{uiText('Active tasks','Açık görevler')} · {active}{'   '}{uiText('Recurring tasks','Tekrarlayan görevler')} · {recurring}</Text>
+      <Text style={[type.small,{color:c.muted}]}>{uiText('Record names stay on this device during AI requests.','AI isteğinde kayıt adları gönderilmez.')}</Text>
+    </>}
+  </View>;
 }
 
-const s = StyleSheet.create({
-    container: {
-        flex: 1,
-        paddingTop: Platform.OS === 'ios' ? 60 : 44,
-    },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 20,
-        marginBottom: 20,
-    },
-    backBtn: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderWidth: 1,
-    },
-    headerCenter: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-    },
-    headerTitle: {
-        fontSize: 18,
-        fontWeight: '700',
-        letterSpacing: -0.3,
-    },
-    heroCard: {
-        marginHorizontal: 20,
-        borderRadius: 20,
-        padding: 28,
-        borderWidth: 1,
-        alignItems: 'center',
-        marginBottom: 28,
-    },
-    aiIconWrap: {
-        width: 64,
-        height: 64,
-        borderRadius: 32,
-        backgroundColor: '#10B98118',
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 16,
-    },
-    heroTitle: {
-        fontSize: 22,
-        fontWeight: '700',
-        letterSpacing: -0.5,
-        marginBottom: 6,
-    },
-    heroSub: {
-        fontSize: 13,
-        fontWeight: '500',
-        textAlign: 'center',
-    },
-    sectionLabel: {
-        fontSize: 11,
-        fontWeight: '700',
-        letterSpacing: 1.2,
-        textTransform: 'uppercase',
-        marginLeft: 24,
-        marginBottom: 10,
-    },
-    statsRow: {
-        flexDirection: 'row',
-        paddingHorizontal: 20,
-        gap: 10,
-        marginBottom: 24,
-    },
-    statCard: {
-        flex: 1,
-        borderRadius: 16,
-        padding: 16,
-        borderWidth: 1,
-        gap: 4,
-    },
-    statLabel: {
-        fontSize: 11,
-        fontWeight: '600',
-        marginTop: 4,
-    },
-    statValue: {
-        fontSize: 16,
-        fontWeight: '700',
-    },
-    statAmount: {
-        fontSize: 12,
-        fontWeight: '700',
-    },
-    insightCard: {
-        marginHorizontal: 20,
-        borderRadius: 16,
-        padding: 20,
-        borderWidth: 1,
-        marginBottom: 16,
-        minHeight: 120,
-        justifyContent: 'center',
-    },
-    loadingWrap: {
-        alignItems: 'center',
-        gap: 10,
-        paddingVertical: 20,
-    },
-    loadingText: {
-        fontSize: 13,
-        fontWeight: '500',
-    },
-    insightHeaderRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        marginBottom: 10,
-    },
-    insightTitle: {
-        fontSize: 12,
-        fontWeight: '700',
-        textTransform: 'uppercase',
-        letterSpacing: 0.5,
-    },
-    insightText: {
-        fontSize: 14,
-        fontWeight: '400',
-        lineHeight: 22,
-        marginBottom: 14,
-    },
-    refreshBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        alignSelf: 'flex-start',
-        paddingHorizontal: 14,
-        paddingVertical: 8,
-        borderRadius: 20,
-    },
-    refreshText: {
-        fontSize: 12,
-        fontWeight: '700',
-    },
-    getInsightBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        paddingVertical: 16,
-    },
-    getInsightText: {
-        fontSize: 14,
-        fontWeight: '700',
-    },
-    proCard: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginHorizontal: 20,
-        padding: 18,
-        borderRadius: 16,
-        borderWidth: 1,
-        gap: 14,
-        marginBottom: 20,
-    },
-    proTitle: {
-        fontSize: 14,
-        fontWeight: '700',
-    },
-    proSub: {
-        fontSize: 12,
-        fontWeight: '500',
-        marginTop: 2,
-    },
-    inputBar: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        paddingBottom: Platform.OS === 'ios' ? 44 : 20,
-        borderTopWidth: 1,
-        gap: 10,
-    },
-    textInput: {
-        flex: 1,
-        fontSize: 15,
-        fontWeight: '500',
-        paddingVertical: 10,
-        paddingHorizontal: 14,
-        borderRadius: 12,
-    },
-    sendBtn: {
-        width: 42,
-        height: 42,
-        borderRadius: 21,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    quotaBanner: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 20, padding: 12, borderRadius: 12, borderWidth: 1, gap: 10, marginBottom: 20 },
-    quotaText: { fontSize: 13, fontWeight: '700', flex: 1 },
-    quotaUpgrade: { fontSize: 13, fontWeight: '700' },
-});
+export default function Insights(){
+  const owner=useStore(s=>s.ownerId);
+  return <Assistant key={owner}/>;
+}
+
+function Assistant(){
+  const router=useRouter(),safe=useSafeAreaInsets(),c=useThemeColors();
+  const {subscriptions,tasks,language,currency,ownerId,aiPro,freeAiQuestionsUsed,freeAiQuestionResetMonth,canAskAiFree}=useStore();
+  const valued=useValuedSubscriptions(subscriptions,currency);
+  const t=translations[language].ai;
+  const [answer,setAnswer]=useState<Answer|null>(null);
+  const [question,write]=useState('');
+  const [error,setError]=useState('');
+  const [loading,setLoading]=useState(false);
+  const [checking,setChecking]=useState(true);
+  const busy=useRef(false),checkingRef=useRef(false);
+  const input=useRef<ComponentRef<typeof TextInput>>(null);
+  const scroll=useRef<ComponentRef<typeof ScrollView>>(null);
+  const quotaReady=freeAiQuestionResetMonth===new Date().toISOString().slice(0,7);
+  const canAsk=quotaReady&&canAskAiFree();
+  const reload=useCallback(async()=>{
+    if(checkingRef.current||busy.current)return;
+    checkingRef.current=true;setChecking(true);
+    try{await refreshAIQuota();}
+    catch{if(useStore.getState().ownerId===ownerId)useStore.setState({aiPro:null,freeAiQuestionResetMonth:''});}
+    finally{checkingRef.current=false;setChecking(false);}
+  },[ownerId]);
+  useFocusEffect(useCallback(()=>{
+    let first=true;
+    return watchDate(now=>{
+      const month=useStore.getState().freeAiQuestionResetMonth;
+      if(first||month!==now.toISOString().slice(0,7))void reload();
+      first=false;
+    },'quota');
+  },[reload]));
+  const today=useToday();
+  const context=useMemo(()=>({subscriptions:valued.subscriptions,tasks,language,currency,asOf:today}),
+    [valued.subscriptions,tasks,language,currency,today]);
+  const current=useMemo(()=>insightBasis(context),[context]);
+  const hasData=!!(subscriptions.length||current.active);
+  const suggestions=[
+    ...(current.late.tasks||current.late.payments||current.active?[uiText('What should I tackle first?')]:[]),
+    ...(current.week.tasks||current.week.payments?[uiText('How should I plan the next 7 days?')]:[]),
+    ...(subscriptions.length?[uiText('Where can I cut monthly costs?')]:[]),
+  ];
+  const canSend=!loading&&(hasData||!!question.trim());
+  const ask=async()=>{
+    if(!canSend||busy.current||checkingRef.current||!valued.ready||!ownerId||useStore.getState().ownerId!==ownerId)return;
+    if(!canAskAiFree()){void reload();return;}
+    const prompt=question.trim();
+    const request={...context,asOf:new Date()};
+    const basis=insightBasis(request);
+    Keyboard.dismiss();busy.current=true;setLoading(true);setError('');
+    try{
+      const text=await getAIInsight(request,prompt||undefined);
+      if(ownerId!==useStore.getState().ownerId)return;
+      setAnswer({text,question:prompt,basis});write('');
+      useStore.getState().unlockAchievement('ai_curious');
+      scroll.current?.scrollTo({y:0,animated:false});
+    }catch(e){
+      setError(e instanceof Error&&e.message==='LIMIT_REACHED'?uiText('Your monthly free quota is exhausted.','Bu ayki ücretsiz soru hakkın doldu.'):t.error);
+    }finally{
+      busy.current=false;setLoading(false);
+      const state=useStore.getState();
+      if(state.ownerId===ownerId&&state.freeAiQuestionResetMonth!==new Date().toISOString().slice(0,7))void reload();
+    }
+  };
+  const primary=action(c,'primary');
+  const Glyph=question.trim()?Send:Sparkles;
+  return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1,backgroundColor:c.base,paddingTop:safe.top+6}}>
+    <StatusBar barStyle={c.statusBarStyle}/>
+    <View style={{width:'100%',maxWidth:680,alignSelf:'center',flex:1,paddingHorizontal:20}}>
+      <View style={[line,{marginBottom:16}]}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={uiText('Back','Geri')} onPress={()=>router.back()} style={{width:44,height:44,justifyContent:'center'}}>
+          <ArrowLeft {...icon} color={c.offWhite}/>
+        </TouchableOpacity>
+        <Text accessibilityRole="header" style={[type.title,{flex:1,color:c.offWhite}]}>{t.title}</Text>
+      </View>
+      {!valued.ready?<CurrencyUnavailable error={valued.error} retry={valued.retry}/>:<ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:16,paddingBottom:safe.bottom+36}}>
+        {answer&&<View style={[panel(c),{gap:12,borderColor:c.emerald+'66'}]}>
+          <View style={line}><Sparkles {...icon} color={c.emerald}/><Text style={[type.heading,{color:c.emerald}]}>{t.insight}</Text></View>
+          {!!answer.question&&<Text style={[type.button,{color:c.muted}]}>{answer.question}</Text>}
+          <Text selectable accessibilityLiveRegion="polite" style={[type.body,{color:c.offWhite,lineHeight:24}]}>{answer.text}</Text>
+        </View>}
+        {(hasData||answer)?<Summary basis={answer?.basis??current}/>:<Text style={[type.body,{color:c.muted}]}>{uiText('Ask a question or add a record for a personalized suggestion.')}</Text>}
+        {checking?<View style={line}><ActivityIndicator color={c.emerald}/><Text style={[type.body,{color:c.muted}]}>{uiText('Checking quota…','Soru hakkı kontrol ediliyor…')}</Text></View>:
+          !quotaReady?<TouchableOpacity accessibilityRole="button" onPress={reload} style={action(c,'secondary').surface}>
+            <Text style={[type.button,{color:c.emerald}]}>{uiText('Could not load. Retry.','Yüklenemedi. Tekrar dene.')}</Text>
+          </TouchableOpacity>:<>
+            <Text style={[type.button,{color:canAsk?c.emerald:c.amber}]}>{aiPro?uiText('Unlimited AI Assistant','Sınırsız AI Asistanı'):uiText('{0}/3 free AI questions remaining','Kalan ücretsiz soru hakkın · {0}/3',[Math.max(0,3-freeAiQuestionsUsed)])}</Text>
+            {canAsk&&<>
+              {!!suggestions.length&&!question.trim()&&!loading&&<View style={{gap:8}}>
+                {suggestions.map(prompt=><TouchableOpacity key={prompt} accessibilityRole="button" disabled={loading}
+                  onPress={()=>{write(prompt);input.current?.focus()}} style={[line,{minHeight:44,borderRadius:14,paddingHorizontal:14,paddingVertical:10,backgroundColor:c.emerald+'10'}]}>
+                  <Sparkles size={16} color={c.emerald}/>
+                  <Text style={[type.body,{color:c.offWhite,flex:1}]}>{prompt}</Text>
+                </TouchableOpacity>)}
+              </View>}
+              <TextInput ref={input} accessibilityLabel={t.askAnything} style={[type.body,{minHeight:100,padding:16,textAlignVertical:'top',color:c.offWhite,backgroundColor:c.inputBg,borderRadius:16}]}
+                multiline maxLength={10000} value={question} onChangeText={write} editable={!loading} placeholder={t.placeholder} placeholderTextColor={c.dim}/>
+              <View style={[line,{alignItems:'flex-start'}]}>
+                <Shield size={18} color={c.muted}/>
+                <Text style={[type.small,{color:c.muted,flex:1,lineHeight:20}]}>{uiText('Your question, language, date, currency, totals and counts go to Gemini or xAI. Leave out personal details.')}</Text>
+              </View>
+              <TouchableOpacity accessibilityRole="button" disabled={!canSend} accessibilityState={{disabled:!canSend,busy:loading}} onPress={ask} style={[primary.surface,!canSend&&!loading&&{opacity:0.55}]}>
+                {loading?<ActivityIndicator color={primary.ink}/>:<Glyph {...icon} color={primary.ink}/>}
+                <Text style={[type.button,{color:primary.ink,flexShrink:1}]}>{loading?t.analyzing:question.trim()?uiText('Send','Gönder'):answer?t.newInsight:t.getInsight}</Text>
+              </TouchableOpacity>
+            </>}
+            {!aiPro&&<TouchableOpacity accessibilityRole="button" onPress={()=>router.push('/modal')} style={{minHeight:44,justifyContent:'center',alignItems:'center'}}>
+              <Text style={[type.button,{color:c.emerald}]}>{uiText('Unlimited AI with Pro','Pro ile Sınırsız AI')} →</Text>
+            </TouchableOpacity>}
+          </>}
+        {!!error&&<Text accessibilityRole="alert" style={[type.body,{color:c.red}]}>{error}</Text>}
+      </ScrollView>}
+    </View>
+  </KeyboardAvoidingView>;
+}

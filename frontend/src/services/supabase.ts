@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {sessionStorage} from './sessionStorage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import 'react-native-url-polyfill/auto';
 
@@ -23,10 +23,11 @@ export function getSupabaseClient(): SupabaseClient | null {
     try {
         cachedClient = createClient(supabaseUrl, supabaseAnonKey, {
             auth: {
-                storage: AsyncStorage,
+                storage: sessionStorage,
+                flowType: 'pkce',
                 autoRefreshToken: true,
                 persistSession: true,
-                detectSessionInUrl: true,
+                detectSessionInUrl: false,
             },
         });
         return cachedClient;

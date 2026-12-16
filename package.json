@@ -2,7 +2,10 @@
   "name": "luxtra-workspace",
   "private": true,
   "scripts": {
+    "test": "npm --prefix frontend test",
+    "typecheck": "npm --prefix frontend run typecheck",
     "start": "npm run start --prefix frontend",
+    "start:go": "npm run start:go --prefix frontend",
     "android": "npm run android --prefix frontend",
     "ios": "npm run ios --prefix frontend"
   }

@@ -6,7 +6,7 @@
     <title>Luxtra - Gizlilik Politikası / Privacy Policy</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        
+
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
             background: #0a0f1a;
@@ -144,8 +144,8 @@
     <h1>Luxtra</h1>
     <p>Gizlilik Politikası / Privacy Policy</p>
     <div class="lang-switcher">
-        <button class="lang-btn active" onclick="switchLang('tr')">🇹🇷 Türkçe</button>
-        <button class="lang-btn" onclick="switchLang('en')">🇬🇧 English</button>
+        <button class="lang-btn active" data-lang="tr" onclick="switchLang(this.dataset.lang)">🇹🇷 Türkçe</button>
+        <button class="lang-btn" data-lang="en" onclick="switchLang(this.dataset.lang)">🇬🇧 English</button>
     </div>
 </div>
 
@@ -160,15 +160,17 @@
 
     <div class="section">
         <h2><span class="icon">📊</span> Toplanan Veriler</h2>
-        
+
         <h3>Hesap Bilgileri</h3>
         <ul>
             <li><strong>E-posta adresi:</strong> Kayıt ve giriş işlemleri için toplanır.</li>
-            <li><strong>Ad:</strong> Profil kişiselleştirmesi için isteğe bağlı olarak sağlanır.</li>
+            <li><strong>Ad:</strong> Hesap profilinizde gösterilir.</li>
         </ul>
 
         <h3>Uygulama Verileri</h3>
         <ul>
+            <li>Sıfırlama bu hesabın takip kayıtlarını, geçmişini ve özel kategorilerini buluttan siler. Bütçe, para birimi, rozetler ve seri cihazlar eşitlendikçe sıfırlanır. Eski sürümden kalan tercihler doğrulama için en fazla 30 gün boyunca aktarılabilir. Eşleşmeyen kopya süre sonunda uygulama yeniden açıldığında kaldırılır.</li>
+            <li>Özel kategorilerin adı, simgesi ve renkleri eşitlenir. Silinen kategori adları, eski cihazlardan geri yüklenmelerini önlemek için saklanır.</li>
             <li><strong>Abonelik bilgileri:</strong> Takip ettiğiniz abonelikler (isim, tutar, tarih, kategori).</li>
             <li><strong>Sorumluluk bilgileri:</strong> Eklediğiniz görevler ve tarihler.</li>
             <li><strong>Ayarlar:</strong> Dil, para birimi, tema ve bildirim tercihleri.</li>
@@ -176,11 +178,9 @@
 
         <h3>Toplamadığımız Veriler</h3>
         <ul>
-            <li>Konum bilgisi</li>
+            <li>GPS ile alınan hassas konum</li>
             <li>Rehber veya kişi listesi</li>
-            <li>Fotoğraf, kamera veya mikrofon erişimi</li>
             <li>Cihaz üzerindeki diğer uygulamaların verileri</li>
-            <li>Reklam amaçlı izleme verileri</li>
         </ul>
     </div>
 
@@ -188,7 +188,7 @@
         <h2><span class="icon">🔐</span> Verilerin Saklanması ve Güvenliği</h2>
         <p>Verileriniz aşağıdaki yöntemlerle saklanır:</p>
         <ul>
-            <li><strong>Yerel depolama:</strong> Uygulama ayarları ve tercihleri cihazınızda (AsyncStorage) saklanır.</li>
+            <li><strong>Yerel depolama:</strong> Ayarlar ve takip kayıtlarının yerel kopyası AsyncStorage içinde uygulama düzeyinde şifrelenmeden tutulur. Yeni sürümlerde mobil oturum anahtarı cihazın güvenli deposundadır. Eski sürümlerde bu anahtar AsyncStorage içinde saklanabilir. Seçtiğiniz profil fotoğrafı Supabase’de saklanır.</li>
             <li><strong>Bulut depolama:</strong> Hesap ve abonelik verileri <strong>Supabase</strong> altyapısında güvenli şekilde saklanır. Supabase, endüstri standardı şifreleme ve güvenlik protokolleri kullanır.</li>
             <li><strong>Şifreleme:</strong> Tüm veri transferleri SSL/TLS şifreleme ile korunur.</li>
         </ul>
@@ -198,18 +198,16 @@
         <h2><span class="icon">🤖</span> Yapay Zeka (AI) Kullanımı</h2>
         <p>Luxtra, finansal analiz ve öneriler sunmak için yapay zeka teknolojisi kullanır:</p>
         <ul>
-            <li>AI analizi için abonelik ve harcama verileriniz işlenir.</li>
-            <li>Bu veriler yalnızca size özel analiz üretmek için kullanılır.</li>
-            <li>AI sorguları güvenli sunucu tarafında işlenir.</li>
-            <li>Verileriniz AI model eğitimi için kullanılmaz.</li>
+            <li>İstekle birlikte yazdığınız soru, dil, tarih, para birimi, aylık ve yıllık toplamlar, en yüksek aylık tutarlar, geciken ve önümüzdeki yedi güne ait ödeme toplamları ve kayıt sayıları Supabase üzerinden Google Gemini’ye, gerekirse xAI’a gönderilir. Yeni sürümlerde başlıkları otomatik eklemeyiz. Eski sürümler en pahalı aboneliğin adını, en yüksek harcama kategorisini ve yaklaşan en fazla üç görevin başlığını da gönderebilir. Sorunuza kişisel bilgi yazmayın.</li>
+            <li>Eğitim ve saklama koşulları kullanılan hizmet planına ve ayarlara bağlıdır. <a href="https://ai.google.dev/gemini-api/terms">Gemini koşulları</a> · <a href="https://x.ai/api">xAI API</a></li>
         </ul>
     </div>
 
     <div class="section">
         <h2><span class="icon">💳</span> Ödeme ve Abonelik</h2>
-        <p>Luxtra Pro aboneliği Google Play Store veya Apple App Store üzerinden yönetilir:</p>
+        <p>Luxtra Pro aboneliği Google Play üzerinden yönetilir:</p>
         <ul>
-            <li>Ödeme bilgileriniz (kredi kartı vb.) doğrudan Google/Apple tarafından işlenir.</li>
+            <li>Ödeme bilgileriniz (kredi kartı vb.) doğrudan Google tarafından işlenir.</li>
             <li>Biz ödeme bilgilerinize erişim sağlamayız ve saklamayız.</li>
             <li>Abonelik yönetimi <strong>RevenueCat</strong> altyapısı üzerinden yapılır.</li>
             <li>Aboneliğinizi istediğiniz zaman mağaza ayarlarından iptal edebilirsiniz.</li>
@@ -243,6 +241,7 @@
             <li><strong>Supabase:</strong> Kimlik doğrulama ve veri depolama (<a href="https://supabase.com/privacy" target="_blank">Gizlilik Politikası</a>)</li>
             <li><strong>RevenueCat:</strong> Abonelik yönetimi (<a href="https://www.revenuecat.com/privacy" target="_blank">Gizlilik Politikası</a>)</li>
             <li><strong>Google Gemini AI:</strong> Yapay zeka analizi (<a href="https://policies.google.com/privacy" target="_blank">Gizlilik Politikası</a>)</li>
+            <li>Android’de Google AdMob kişiselleştirilmemiş reklam sunar. AdMob, kişiselleştirilmemiş reklamlar için de IP adresi, cihaz veya hesap tanımlayıcıları, reklam etkileşimleri ve tanılama verilerini toplayıp paylaşabilir. IP adresinden yaklaşık konum çıkarılabilir. Bu veriler reklam, ölçüm ve kötüye kullanımı önleme amaçlarıyla işlenir. Kur için open.er-api.com hizmetine kaynak para birimi gönderilir. Bu bağlantılarda sağlayıcılar IP adresini görebilir.</li>
             <li><strong>Expo:</strong> Uygulama geliştirme altyapısı (<a href="https://expo.dev/privacy" target="_blank">Gizlilik Politikası</a>)</li>
         </ul>
     </div>
@@ -256,7 +255,7 @@
             <li><strong>Silme:</strong> Hesabınızı ve tüm verilerinizi sildirebilirsiniz.</li>
             <li><strong>Taşınabilirlik:</strong> Verilerinizin bir kopyasını talep edebilirsiniz.</li>
         </ul>
-        <p>Bu haklarınızı kullanmak için <a href="mailto:luxtraapp@gmail.com">luxtraapp@gmail.com</a> adresine e-posta gönderebilirsiniz.</p>
+        <p><a href="account-deletion.html">Hesap ve veri silme adımlarını inceleyin</a>. Diğer talepler için <a href="mailto:luxtraapp@gmail.com">luxtraapp@gmail.com</a> adresine e-posta gönderebilirsiniz.</p>
     </div>
 
     <div class="section">
@@ -279,7 +278,7 @@
     </div>
 
     <div class="effective-date">
-        <p>Son güncelleme: 27 Şubat 2026</p>
+        <p>Son güncelleme 16 Aralık 2026</p>
         <p>Yürürlük tarihi: 27 Şubat 2026</p>
     </div>
 </div>
@@ -295,15 +294,17 @@
 
     <div class="section">
         <h2><span class="icon">📊</span> Data We Collect</h2>
-        
+
         <h3>Account Information</h3>
         <ul>
             <li><strong>Email address:</strong> Collected for registration and login.</li>
-            <li><strong>Name:</strong> Optionally provided for profile personalization.</li>
+            <li><strong>Name:</strong> Used to display your profile.</li>
         </ul>
 
         <h3>App Data</h3>
         <ul>
+            <li>A reset removes this account’s tracking records, history and custom categories from the cloud. Budget, currency, badges and streak reset as devices sync. Legacy settings are eligible for recovery for up to 30 days. Unmatched settings are removed when the app next opens after expiry.</li>
+            <li>Custom category names, symbols and colors are synced. Deleted category names are retained to prevent restoration from older devices.</li>
             <li><strong>Subscription data:</strong> Subscriptions you track (name, amount, date, category).</li>
             <li><strong>Responsibility data:</strong> Tasks and due dates you add.</li>
             <li><strong>Settings:</strong> Language, currency, theme, and notification preferences.</li>
@@ -311,11 +312,9 @@
 
         <h3>Data We Do NOT Collect</h3>
         <ul>
-            <li>Location data</li>
+            <li>Precise GPS location</li>
             <li>Contacts or address book</li>
-            <li>Photos, camera, or microphone access</li>
             <li>Data from other apps on your device</li>
-            <li>Advertising tracking data</li>
         </ul>
     </div>
 
@@ -323,7 +322,7 @@
         <h2><span class="icon">🔐</span> Data Storage & Security</h2>
         <p>Your data is stored using the following methods:</p>
         <ul>
-            <li><strong>Local storage:</strong> App settings and preferences are stored on your device (AsyncStorage).</li>
+            <li><strong>Local storage:</strong> Settings and cached tracking records use AsyncStorage without app-level encryption. Newer versions use secure device storage for the mobile session key. Older versions may store it in AsyncStorage. Supabase stores the profile photo you select.</li>
             <li><strong>Cloud storage:</strong> Account and subscription data is securely stored on <strong>Supabase</strong> infrastructure, which uses industry-standard encryption and security protocols.</li>
             <li><strong>Encryption:</strong> All data transfers are protected with SSL/TLS encryption.</li>
         </ul>
@@ -333,18 +332,16 @@
         <h2><span class="icon">🤖</span> Artificial Intelligence (AI) Usage</h2>
         <p>Luxtra uses AI technology to provide financial analysis and recommendations:</p>
         <ul>
-            <li>Your subscription and spending data is processed for AI analysis.</li>
-            <li>This data is used solely to generate personalized insights for you.</li>
-            <li>AI queries are processed on secure servers.</li>
-            <li>Your data is not used for AI model training.</li>
+            <li>Supabase sends your question, language, date, currency, monthly and annual totals, largest monthly amounts, overdue and next-seven-day payment totals and record counts to Google Gemini or, if needed, xAI. Newer versions omit titles by default. Older versions may also send the name of the most expensive subscription, the highest spending category and the titles of up to three upcoming tasks. Avoid personal details in your question.</li>
+            <li>Training and retention depend on the service plan and settings. <a href="https://ai.google.dev/gemini-api/terms">Gemini terms</a> · <a href="https://x.ai/api">xAI API</a></li>
         </ul>
     </div>
 
     <div class="section">
         <h2><span class="icon">💳</span> Payments & Subscriptions</h2>
-        <p>Luxtra Pro subscription is managed through Google Play Store or Apple App Store:</p>
+        <p>Luxtra Pro subscription is managed through Google Play:</p>
         <ul>
-            <li>Your payment information (credit card, etc.) is processed directly by Google/Apple.</li>
+            <li>Your payment information (credit card, etc.) is processed directly by Google.</li>
             <li>We do not access or store your payment information.</li>
             <li>Subscription management is handled via <strong>RevenueCat</strong> infrastructure.</li>
             <li>You can cancel your subscription anytime through your store settings.</li>
@@ -378,6 +375,7 @@
             <li><strong>Supabase:</strong> Authentication and data storage (<a href="https://supabase.com/privacy" target="_blank">Privacy Policy</a>)</li>
             <li><strong>RevenueCat:</strong> Subscription management (<a href="https://www.revenuecat.com/privacy" target="_blank">Privacy Policy</a>)</li>
             <li><strong>Google Gemini AI:</strong> AI analysis (<a href="https://policies.google.com/privacy" target="_blank">Privacy Policy</a>)</li>
+            <li>Google AdMob serves non-personalized ads on Android. Even for non-personalized ads, AdMob may collect and share IP addresses, device or account identifiers, ad interactions and diagnostics for advertising, measurement and fraud prevention. IP addresses can indicate approximate location. The exchange service open.er-api.com receives the source currency. Providers can see the connection IP address.</li>
             <li><strong>Expo:</strong> App development framework (<a href="https://expo.dev/privacy" target="_blank">Privacy Policy</a>)</li>
         </ul>
     </div>
@@ -391,7 +389,7 @@
             <li><strong>Deletion:</strong> Request deletion of your account and all data.</li>
             <li><strong>Portability:</strong> Request a copy of your data.</li>
         </ul>
-        <p>To exercise these rights, please email <a href="mailto:luxtraapp@gmail.com">luxtraapp@gmail.com</a>.</p>
+        <p><a href="account-deletion.html#en">Request account and data deletion</a>. For other requests, email <a href="mailto:luxtraapp@gmail.com">luxtraapp@gmail.com</a>.</p>
     </div>
 
     <div class="section">
@@ -414,7 +412,7 @@
     </div>
 
     <div class="effective-date">
-        <p>Last updated: February 27, 2026</p>
+        <p>Last updated December 16, 2026</p>
         <p>Effective date: February 27, 2026</p>
     </div>
 </div>
@@ -423,9 +421,13 @@
     function switchLang(lang) {
         document.getElementById('lang-tr').classList.toggle('hidden', lang !== 'tr');
         document.getElementById('lang-en').classList.toggle('hidden', lang !== 'en');
-        document.querySelectorAll('.lang-btn').forEach(btn => btn.classList.remove('active'));
-        event.target.classList.add('active');
+        document.documentElement.lang = lang;
+        document.querySelectorAll('.lang-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.lang === lang);
+            btn.setAttribute('aria-pressed', String(btn.dataset.lang === lang));
+        });
     }
+    switchLang(location.hash === '#en' ? 'en' : 'tr');
 </script>
 
 </body>

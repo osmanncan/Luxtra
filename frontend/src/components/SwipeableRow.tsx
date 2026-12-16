@@ -1,3 +1,5 @@
+import {uiText} from '../store/uiText';
+import {useReduceMotion} from '../hooks/useReduceMotion';
 import { Trash2 } from 'lucide-react-native';
 import React, { useRef } from 'react';
 import {
@@ -9,23 +11,39 @@ import {
     View,
 } from 'react-native';
 
+const DeleteAction = React.createContext<(() => void) | null>(null);
+export function useDeleteAction() {
+    const remove = React.useContext(DeleteAction);
+    if (!remove) return {};
+    return {
+        accessibilityActions: [{name:'delete', label:uiText('Delete','Sil')}],
+        onAccessibilityAction: ({nativeEvent}: {nativeEvent:{actionName:string}}) => {
+            if (nativeEvent.actionName === 'delete') remove();
+        },
+    };
+}
+
 interface SwipeableRowProps {
     children: React.ReactNode;
+    label:string;
     onDelete: () => void;
     deleteColor?: string;
     backgroundColor?: string;
 }
 
 export default function SwipeableRow({
-    children,
+    children,label,
     onDelete,
     deleteColor = '#EF4444',
     backgroundColor = 'transparent'
 }: SwipeableRowProps) {
+    const reduced=useRef(false);
+    reduced.current=useReduceMotion();
     const translateX = useRef(new Animated.Value(0)).current;
     const isSwipedOpen = useRef(false);
 
     const closeRow = () => {
+        if(reduced.current){translateX.setValue(0);isSwipedOpen.current=false;return;}
         Animated.spring(translateX, {
             toValue: 0,
             tension: 60,
@@ -52,6 +70,7 @@ export default function SwipeableRow({
             },
             onPanResponderRelease: (_, gesture) => {
                 if (gesture.dx < -40) {
+                    if(reduced.current){translateX.setValue(-80);isSwipedOpen.current=true;return;}
                     Animated.spring(translateX, {
                         toValue: -80,
                         tension: 60,
@@ -67,26 +86,22 @@ export default function SwipeableRow({
     ).current;
 
     const handleDelete = () => {
-        Animated.timing(translateX, {
-            toValue: -500,
-            duration: 280,
-            useNativeDriver: true,
-        }).start(() => {
-            onDelete();
-        });
+        closeRow();
+        onDelete();
     };
 
     return (
         <View style={s.container}>
             {}
-            <View style={[s.deleteAction, { backgroundColor: deleteColor + '18' }]}>
-                <TouchableOpacity
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.deleteAction, { backgroundColor: deleteColor + '18' }]}>
+                <TouchableOpacity accessibilityRole="button"
                     style={[s.deleteBtn, { backgroundColor: deleteColor }]}
+                    accessibilityLabel={uiText("Delete","Sil")+' · '+label}
                     onPress={handleDelete}
                     activeOpacity={0.8}
                 >
                     <Trash2 size={18} color="#FFF" />
-                    <Text style={s.deleteLabel}>Sil</Text>
+                    <Text style={s.deleteLabel}>{uiText('Delete','Sil')}</Text>
                 </TouchableOpacity>
             </View>
 
@@ -96,7 +111,7 @@ export default function SwipeableRow({
                 {...panResponder.panHandlers}
             >
                 {}
-                {children}
+                <DeleteAction.Provider value={handleDelete}>{children}</DeleteAction.Provider>
             </Animated.View>
         </View>
     );

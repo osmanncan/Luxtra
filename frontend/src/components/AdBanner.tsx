@@ -1,52 +1,51 @@
-import Constants from 'expo-constants';
-import React, { useState } from 'react';
-import { Platform, View } from 'react-native';
-import { useStore } from '../store/useStore';
+import {useCallback,useContext,useState,useSyncExternalStore} from 'react';
+import {useFocusEffect} from 'expo-router';
+import {Alert,Text,TouchableOpacity,View} from 'react-native';
+import {adSnapshot,bannerConfig,prepareAds,showAdOptions,subscribeAds} from '../services/adService';
+import {useStore} from '../store/useStore';
+import {uiText} from '../store/uiText';
+import {useThemeColors} from '../store/theme';
+import {type} from '../store/design';
+import {AdVisibility} from './AdVisibility';
 
-const isExpoGo = Constants.executionEnvironment === 'storeClient';
+const requestOptions={requestNonPersonalizedAdsOnly:true};
 
-type GoogleMobileAdsModule = typeof import('react-native-google-mobile-ads');
-let googleMobileAdsModule: GoogleMobileAdsModule | null | undefined;
+export function AdBanner(){
+  const eligible=useStore(s=>!!s.ownerId && s.ownerId===s.user?.id && !s.recoveryMode &&
+    s.user.proStatus==='verified' && !s.user.isPro);
+  const unlocked=useContext(AdVisibility);
+  return eligible&&unlocked?<HomePlacement/>:null;
+}
 
-const getGoogleMobileAdsModule = (): GoogleMobileAdsModule | null => {
-    if (isExpoGo) return null;
+function HomePlacement(){
+  const c=useThemeColors();
+  const [width,setWidth]=useState(0);
+  const [focused,setFocused]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const {ready}=useSyncExternalStore(subscribeAds,adSnapshot,adSnapshot);
+  useFocusEffect(useCallback(()=>{
+    setFocused(true);
+    if(width>=320&&!failed)void prepareAds();
+    return ()=>setFocused(false);
+  },[width,failed]));
+  if(failed)return null;
+  const config=focused&&ready&&width>=320?bannerConfig():null;
+  return <View onLayout={event=>setWidth(Math.floor(event.nativeEvent.layout.width))}
+    style={{alignSelf:'stretch',alignItems:'center'}}>
+    {config&&<>
+      <Text style={[type.small,{color:c.muted,paddingTop:12,paddingBottom:8}]}>{uiText('Advertisement','Reklam')}</Text>
+      <config.BannerAd key={width} unitId={config.unitId} size={config.size} width={width} maxHeight={100}
+        requestOptions={requestOptions} onAdFailedToLoad={()=>setFailed(true)}/>
+    </>}
+  </View>;
+}
 
-    if (googleMobileAdsModule === undefined) {
-        googleMobileAdsModule = require('react-native-google-mobile-ads') as GoogleMobileAdsModule;
-    }
-
-    return googleMobileAdsModule;
-};
-
-export function AdBanner() {
-    const isPro = useStore((state) => state.user?.isPro);
-    const [error, setError] = useState(false);
-
-    const gmaModule = getGoogleMobileAdsModule();
-    if (!gmaModule || isPro || error) return null;
-
-    const { BannerAd, BannerAdSize, TestIds } = gmaModule;
-
-    // Test ID'leri. Play Store'a atarken bunlar senin gerçek AdMob kodlarınla değişecek.
-    const adUnitId = __DEV__
-        ? TestIds.BANNER
-        : Platform.OS === 'ios'
-            ? 'ca-app-pub-3940256099942544/2934735716' // Geçici iOS ID (Şimdilik iOS vermedin)
-            : 'ca-app-pub-9012359046048383/3137109540'; // Senin AdMob Banner Reklam (Unit) ID'in (Android)
-
-    return (
-        <View className="items-center justify-center my-4 overflow-hidden rounded-xl bg-transparent">
-            <BannerAd
-                unitId={adUnitId}
-                size={BannerAdSize.BANNER} // Küçük reklam (320x50)
-                requestOptions={{
-                    requestNonPersonalizedAdsOnly: true,
-                }}
-                onAdFailedToLoad={(err) => {
-                    console.warn('Reklam yüklenemedi:', err);
-                    setError(true);
-                }}
-            />
-        </View>
-    );
+export function AdPrivacyOptions(){
+  const {options}=useSyncExternalStore(subscribeAds,adSnapshot,adSnapshot);
+  const c=useThemeColors();
+  if(!options)return null;
+  return <TouchableOpacity accessibilityRole="button" style={{minHeight:48,justifyContent:'center',paddingHorizontal:16}}
+    onPress={()=>void showAdOptions().catch(()=>Alert.alert('Luxtra',uiText('Could not load. Retry.','Yüklenemedi. Tekrar dene.')))}>
+    <Text style={[type.button,{color:c.emerald}]}>{uiText('Ad privacy choices','Reklam gizliliği tercihleri')}</Text>
+  </TouchableOpacity>;
 }

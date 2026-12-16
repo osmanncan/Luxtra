@@ -1,6 +1,8 @@
+import {useReduceMotion} from '../hooks/useReduceMotion';
 import Constants from 'expo-constants';
-import React, { forwardRef } from 'react';
-import { View } from 'react-native';
+import { forwardRef } from 'react';
+import type Explosion from 'react-native-confetti-cannon';
+import type {ComponentProps} from 'react';
 
 const isExpoGo = Constants.executionEnvironment === 'storeClient';
 
@@ -17,13 +19,12 @@ const getConfettiCannonModule = (): ConfettiCannonModule | null => {
     return confettiCannonModule;
 };
 
-export const SafeConfettiCannon = forwardRef<any, any>((props: any, ref: any) => {
+export const SafeConfettiCannon = forwardRef<Explosion, ComponentProps<typeof Explosion>>((props, ref) => {
+    const reduced=useReduceMotion();
+    if(reduced)return null;
     const module = getConfettiCannonModule();
     
-    if (!module) {
-        // In Expo Go, return empty View as placeholder
-        return <View {...props} />;
-    }
+    if (!module) return null;
 
     const ConfettiCannon = module.default || module;
     return <ConfettiCannon ref={ref} {...props} />;

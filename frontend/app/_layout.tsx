@@ -1,16 +1,20 @@
-import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { useFonts } from 'expo-font';
+import {watchDate} from '../src/hooks/useToday';
+import {StartupPage} from '../src/components/shared/StatusPage';
+import { exchangeAuthLink, verifySession } from '../src/utils/session';
+import { translations } from '../src/store/translations';
+import { uiText } from '../src/store/uiText';
+import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useEffect } from 'react';
-import { LogBox } from 'react-native';
+import { LogBox, Alert, AppState } from 'react-native';
 import 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import * as QuickActions from 'expo-quick-actions';
-import { useQuickActionRouting } from 'expo-quick-actions/router';
-import { useColorScheme } from 'react-native';
+import {quickDestination} from '../src/utils/quickDestination';
+import {useThemeColors} from '../src/store/theme';
+import {useReduceMotion} from '../src/hooks/useReduceMotion';
 
 import { View } from 'react-native';
 import AnimatedSplashScreen from '../src/components/AnimatedSplashScreen';
@@ -33,181 +37,179 @@ LogBox.ignoreLogs([
 ]);
 
 export default function RootLayout() {
-  const [loaded, error] = useFonts({
-    SpaceMono: require('../design/assets/fonts/SpaceMono-Regular.ttf'),
-    ...FontAwesome.font,
-  });
+
 
   const user = useStore(s => s.user);
+  const language = useStore(s => s.language);
+  const storageFailed=useStore(s=>s.storageFailed);
+  const hydrated = useStore(s => s.hasHydrated);
+  const recoveryMode = useStore(s => s.recoveryMode);
   const segments = useSegments();
   const router = useRouter();
   const [isReady, setIsReady] = React.useState(false);
+  const finishSplash = React.useCallback(()=>setSplashFinished(true),[]);
   const [splashFinished, setSplashFinished] = React.useState(false);
 
-  useQuickActionRouting();
+  const [verification, setVerification] = React.useState<'checking'|'retry'|'ready'>('checking');
+  const [attempt, setAttempt] = React.useState(0);
+  const [shortcut,setShortcut]=React.useState(()=>quickDestination(QuickActions.initial));
+  useEffect(()=>{
+    const sub=QuickActions.addListener(event=>setShortcut(quickDestination(event)));
+    return ()=>sub?.remove();
+  },[]);
+  useEffect(()=>{
+    if(!shortcut||!hydrated||storageFailed||!isReady||verification!=='ready')return;
+    setShortcut(null);
+    if(!user?.id||recoveryMode||useStore.getState().ownerId!==user.id)return;
+    router.navigate(shortcut,{withAnchor:true});
+  },[shortcut,hydrated,storageFailed,isReady,verification,user?.id,recoveryMode,router]);
 
   useEffect(() => {
-    QuickActions.setItems([
+    void QuickActions.setItems([
       {
-        title: 'Add Subscription',
-        subtitle: 'Track new payment',
+        title: translations[language].spending.addSubscription,
+        subtitle: translations[language].spending.yourSubscriptions,
         icon: 'compose',
         id: '0',
         params: { href: '/add-subscription' },
       },
       {
-        title: 'Add Responsibility',
-        subtitle: 'New task',
+        title: translations[language].timeline.addResponsibility,
+        subtitle: translations[language].timeline.responsibility,
         icon: 'task',
         id: '1',
         params: { href: '/add-responsibility' },
       },
-    ]);
-    import('../src/services/notificationService').then(({ NotificationService }) => {
-      NotificationService.requestPermissions();
-    });
-    import('../src/services/purchaseService').then(({ PurchaseService }) => {
-      PurchaseService.initialize();
-    });
+    ]).catch(()=>console.warn('Quick actions unavailable'));
+  }, [language]);
+  useEffect(() => {
+    if (!hydrated) return;
+    let disposed = false;
+    let unsubscribe = () => {};
+    let authRevision = 0;
     import('../src/services/supabase').then(({ getSupabaseClient }) => {
-      const supabase = getSupabaseClient();
-      if (!supabase) return;
-      supabase.auth.onAuthStateChange(async (event, session) => {
-        if (session) {
-          const currentState = useStore.getState().user;
-          // Sadece kullanıcı değiştiyse veya henüz set edilmemişse güncelle
-          if (!currentState || currentState.email !== session.user.email) {
-            useStore.getState().setUser({
-              name: session.user.user_metadata.full_name || 'Kullanıcı',
-              email: session.user.email!,
-              isPro: currentState?.isPro || false
-            });
-            useStore.getState().syncData();
+      const client = getSupabaseClient();
+      if (disposed) return;
+      if (!client) { setVerification('retry'); return; }
+      const { data } = client.auth.onAuthStateChange((event, session) => {
+        const revision = ++authRevision;
+        // Never await another auth operation from inside the auth callback.
+        setTimeout(async () => {
+          if (disposed || revision !== authRevision) return;
+          if (!session || useStore.getState().signedOutLocally) {
+            useStore.getState().acceptSession(null);
+            setVerification('ready');
+            return;
           }
-
+          try {
+            const result = await verifySession(client.auth, session);
+            if (disposed || revision !== authRevision || useStore.getState().signedOutLocally) return;
+            if (result.status !== 'verified') {
+              if (result.status === 'expired') {
+                await useStore.getState().logout();
+                if (!disposed) setVerification('ready');
+              } else setVerification('retry');
+              return;
+            }
+            useStore.getState().acceptSession(result.user);
+            if (event === 'PASSWORD_RECOVERY') useStore.setState({ recoveryMode: true });
+            setVerification('ready');
+          } catch {
+            if (!disposed && revision === authRevision) setVerification('retry');
+            return;
+          }
+          const sync = useStore.getState().syncData();
           try {
             const { PurchaseService } = await import('../src/services/purchaseService');
+            await PurchaseService.initialize();
+            if (disposed || revision !== authRevision || useStore.getState().ownerId !== session.user.id) return;
             await PurchaseService.identifyUser(session.user.id);
-            const isPro = await PurchaseService.checkProStatus();
-            if (isPro) {
-              const latestUser = useStore.getState().user;
-              if (latestUser) {
-                useStore.getState().setUser({ ...latestUser, isPro: true });
-              }
-            }
-          } catch (e) {
-            console.log('[Luxtra] RevenueCat check skipped:', e);
-          }
-        } else if (event === 'SIGNED_OUT') {
-          useStore.getState().setUser(null);
-        }
+            if (disposed || revision !== authRevision || useStore.getState().ownerId !== session.user.id) return;
+          } catch (error) { console.warn(error); }
+          await sync;
+          if (!disposed && revision === authRevision && useStore.getState().ownerId === session.user.id)
+            await useStore.getState().refreshProStatus().catch(()=>{});
+        }, 0);
       });
+      unsubscribe = () => data.subscription.unsubscribe();
     });
-  }, []);
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active' && useStore.getState().user) void useStore.getState().refreshProStatus();
+    });
+    return () => { disposed = true; unsubscribe(); listener.remove(); };
+  }, [hydrated, attempt]);
   useEffect(() => {
-    if (error) throw error;
-  }, [error]);
-
-  const splashHidden = React.useRef(false);
-
-  useEffect(() => {
-    async function hideSplashScreen() {
-      if (loaded && !splashHidden.current) {
+    if (!hydrated) return;
+    let disposed = false;
+    let remove = () => {};
+    import('expo-linking').then(Linking => {
+      if (disposed) return;
+      const handle = async ({ url }: { url: string }) => {
         try {
-          await new Promise(resolve => setTimeout(resolve, 100));
-          await SplashScreen.hideAsync();
-        } catch (e) {
-
-        } finally {
-          splashHidden.current = true;
-          setIsReady(true);
-        }
-      }
-    }
-    hideSplashScreen();
-  }, [loaded]);
-
-  // Deep Link handling for Supabase Auth (e.g. Email Confirmations / Magic Links)
-  useEffect(() => {
-    import('expo-linking').then((Linking) => {
-      const handleDeepLink = async (event: { url: string }) => {
-        if (!event.url) return;
-
-        const urlObj = new URL(event.url.replace('#', '?'));
-        const refreshToken = urlObj.searchParams.get('refresh_token');
-        const accessToken = urlObj.searchParams.get('access_token');
-
-        if (accessToken && refreshToken) {
-          const { getSupabaseClient } = await import('../src/services/supabase');
-          const supabase = getSupabaseClient();
-          if (!supabase) return;
-          await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken
-          });
-        }
+          const { requireSupabaseClient } = await import('../src/services/supabase');
+          const result = await exchangeAuthLink(
+            url, Linking.createURL('reset-password'), Linking.createURL('login'),
+            code => requireSupabaseClient().auth.exchangeCodeForSession(code),
+          );
+          if (disposed || !result) return;
+          useStore.getState().acceptSession(result.user);
+          useStore.setState({ signedOutLocally: false, recoveryMode: result.recovery });
+        } catch { Alert.alert('Luxtra', uiText('This link is invalid or expired.', 'Bağlantı geçersiz veya süresi dolmuş.')); }
       };
-
-      const subscription = Linking.addEventListener('url', handleDeepLink);
-
-      Linking.getInitialURL().then((url) => {
-        if (url) handleDeepLink({ url });
-      });
-
-      return () => subscription.remove();
+      const listener = Linking.addEventListener('url', event => void handle(event));
+      remove = () => listener.remove();
+      void Linking.getInitialURL().then(url => { if (url && !disposed) void handle({ url }); });
     });
-  }, []);
+    return () => { disposed = true; remove(); };
+  }, [hydrated]);
+
 
   useEffect(() => {
-    if (!isReady) return;
-
-    const inTabsGroup = segments[0] === '(tabs)';
-    const inAuthGroup = segments[0] === 'login' || segments[0] === 'register' || segments[0] === 'onboarding';
-
-    if (!user && inTabsGroup) {
-
-      router.replace('/onboarding' as any);
-    } else if (user && inAuthGroup) {
-
-      router.replace('/' as any);
-    }
-  }, [isReady, user, segments]);
-
-  if (!loaded) {
-    return null;
-  }
-
-  return (
-    <View style={{ flex: 1 }}>
-      <RootLayoutNav />
-      {!splashFinished && <AnimatedSplashScreen onFinish={() => setSplashFinished(true)} />}
-    </View>
-  );
+    if (hydrated || storageFailed) void SplashScreen.hideAsync().then(() => setIsReady(true));
+  }, [hydrated, storageFailed]);
+  useEffect(() => {
+    if (!isReady || !hydrated || verification !== 'ready') return;
+    if (recoveryMode) { if (segments[0] !== 'reset-password') router.replace('/reset-password'); return; }
+    if (segments[0] === 'reset-password') { router.replace(user ? '/' : '/login'); return; }
+    const authRoute = ['login','register','onboarding','reset-password','policies'].includes(segments[0]);
+    if (!user && !authRoute) router.replace('/onboarding');
+    else if (user && ['login','register','onboarding'].includes(segments[0])) router.replace('/');
+  }, [verification, isReady, hydrated, recoveryMode, user, segments]);
+  useEffect(()=>{
+    if (!user?.id || verification!=='ready') return;
+    return watchDate(()=>{
+      const store=useStore.getState();
+      if(store.ownerId===user.id)store.recordLogin();
+    });
+  },[user?.id,verification]);
+  if (!hydrated && !storageFailed) return null;
+  if (storageFailed || verification !== 'ready') return <SafeAreaProvider>
+    <StartupPage state={storageFailed?'storage':verification==='checking'?'checking':'retry'} retry={()=>{
+      if(storageFailed){void useStore.persist.rehydrate();return;}
+      setVerification('checking');setAttempt(n=>n+1);
+    }}/>
+  </SafeAreaProvider>;
+  return <View style={{flex:1,direction:language==='ar'?'rtl':'ltr'}}><RootLayoutNav />{!splashFinished && <AnimatedSplashScreen onFinish={finishSplash} />}</View>;
 }
-
 function RootLayoutNav() {
-  const colorScheme = useColorScheme();
-
-  return (
-    <SafeAreaProvider>
-      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <BiometricAuth>
-          <Stack>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="modal" options={{ presentation: 'modal', headerShown: false }} />
-            <Stack.Screen name="login" options={{ headerShown: false }} />
-            <Stack.Screen name="subscription/[id]" options={{ headerShown: false }} />
-            <Stack.Screen name="add-subscription" options={{ headerShown: false, presentation: 'modal' }} />
-            <Stack.Screen name="add-responsibility" options={{ headerShown: false, presentation: 'modal' }} />
-            <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-            <Stack.Screen name="edit-profile" options={{ headerShown: false, presentation: 'modal' }} />
-            <Stack.Screen name="ai-insights" options={{ headerShown: false, presentation: 'modal' }} />
-            <Stack.Screen name="register" options={{ headerShown: false }} />
-            <Stack.Screen name="manage-categories" options={{ headerShown: false, presentation: 'modal' }} />
-            <Stack.Screen name="achievements" options={{ headerShown: false, presentation: 'modal' }} />
-          </Stack>
-        </BiometricAuth>
-      </ThemeProvider>
-    </SafeAreaProvider>
-  );
+ const colors=useThemeColors();
+ const reduced=useReduceMotion();
+ const navigationTheme=React.useMemo(()=>{
+   const base=colors.statusBarStyle==='dark-content'?DefaultTheme:DarkTheme;
+   return {...base,colors:{...base.colors,background:colors.base,card:colors.base,primary:colors.emerald}};
+ },[colors]);
+ return <SafeAreaProvider><ThemeProvider value={navigationTheme}><BiometricAuth>
+  <Stack screenOptions={{headerShown:false,animation:reduced?'none':'default',contentStyle:{backgroundColor:colors.base}}}>
+   <Stack.Screen name="(tabs)" />
+   <Stack.Screen name="modal" options={{presentation:'modal'}} />
+   <Stack.Screen name="login" /><Stack.Screen name="register" /><Stack.Screen name="onboarding" /><Stack.Screen name="reset-password" />
+   <Stack.Screen name="subscription/[id]" />
+   <Stack.Screen name="add-subscription" options={{presentation:'modal'}} />
+   <Stack.Screen name="add-responsibility" options={{presentation:'modal'}} />
+   <Stack.Screen name="edit-profile" options={{presentation:'modal'}} />
+   <Stack.Screen name="ai-insights" options={{presentation:'modal'}} />
+   <Stack.Screen name="manage-categories" options={{presentation:'modal'}} />
+   <Stack.Screen name="achievements" options={{presentation:'modal'}} />
+  </Stack>
+ </BiometricAuth></ThemeProvider></SafeAreaProvider>;
 }
