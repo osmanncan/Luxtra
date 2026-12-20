@@ -79,7 +79,7 @@ function Membership(){
       finally{if(current)setLoading(false);}
     })();
     return ()=>{current=false};
-  },[attempt,active,verified]);
+  },[attempt,active,verified,ownerId]);
 
   const selected=packages[choice];
   const discount=yearlySavings(packages);

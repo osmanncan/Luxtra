@@ -1,3 +1,4 @@
+import {AndroidBuildGate} from '../src/components/shared/AndroidBuildGate';
 import {watchDate} from '../src/hooks/useToday';
 import {StartupPage} from '../src/components/shared/StatusPage';
 import { exchangeAuthLink, verifySession } from '../src/utils/session';
@@ -37,6 +38,10 @@ LogBox.ignoreLogs([
 ]);
 
 export default function RootLayout() {
+  return <AndroidBuildGate><SessionLayout /></AndroidBuildGate>;
+}
+
+function SessionLayout() {
 
 
   const user = useStore(s => s.user);
@@ -125,7 +130,7 @@ export default function RootLayout() {
             if (disposed || revision !== authRevision || useStore.getState().ownerId !== session.user.id) return;
             await PurchaseService.identifyUser(session.user.id);
             if (disposed || revision !== authRevision || useStore.getState().ownerId !== session.user.id) return;
-          } catch (error) { console.warn(error); }
+          } catch (error) { console.warn('Session callback failed'); }
           await sync;
           if (!disposed && revision === authRevision && useStore.getState().ownerId === session.user.id)
             await useStore.getState().refreshProStatus().catch(()=>{});

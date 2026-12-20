@@ -55,8 +55,15 @@ export async function showAdOptions(){
   const ads=sdk;
   update(false,true);
   pending=(async()=>{
-    const info=await ads.AdsConsent.showPrivacyOptionsForm();
-    await applyConsent(ads,info);
+    try{
+      const info=await ads.AdsConsent.showPrivacyOptionsForm();
+      await applyConsent(ads,info);
+    }catch(error){
+      // Never reuse the previous permission after an interrupted form.
+      checked=false;
+      update(false,true);
+      throw error;
+    }
   })().finally(()=>{pending=undefined});
   return pending;
 }

@@ -8,7 +8,7 @@ import {translations} from '../../store/translations';
 import {uiText} from '../../store/uiText';
 import {useThemeColors} from '../../store/theme';
 import {action,icon,panel,type} from '../../store/design';
-import {accountErrors,type AccountMode,type AccountValues,type Field} from '../../utils/accountForm';
+import {accountErrors,requiresAgreement,type AccountMode,type AccountValues,type Field} from '../../utils/accountForm';
 
 const languages={tr:'Türkçe',en:'English',es:'Español',de:'Deutsch',fr:'Français',it:'Italiano',pt:'Português',ar:'العربية'};
 const row={flexDirection:'row',alignItems:'center',gap:10} as const;
@@ -62,7 +62,9 @@ export function AccountForm({mode,submit,forgot,leave}:Props){
   const [seen,mark]=useState<Partial<Record<Field,boolean>>>({});
   const [shown,reveal]=useState<Partial<Record<Field,boolean>>>({});
   const [focused,focus]=useState<Field|null>(null);
+  const [accepted,setAccepted]=useState(false);
   const [busy,setBusy]=useState(false),lock=useRef(false);
+  const submitDisabled=busy||requiresAgreement(mode,accepted);
   const inputs=useRef<Partial<Record<Field,ComponentRef<typeof TextInput>|null>>>({});
   const login=mode==='login',reset=mode==='reset';
   const fields:Field[]=login?['email','password']:reset?['password','confirmation']:['name','email','password','confirmation'];
@@ -74,7 +76,7 @@ export function AccountForm({mode,submit,forgot,leave}:Props){
     length:uiText('Password must be at least 8 characters','Şifre en az 8 karakter olmalı'),
   };
   const labels={
-    name:uiText('Your full name','Adınız ve soyadınız'),email:t.emailPlaceholder,
+    name:uiText('Display name (optional)','Görünen ad (isteğe bağlı)'),email:t.emailPlaceholder,
     password:reset?uiText('New password','Yeni şifre'):t.passwordPlaceholder,
     confirmation:uiText('Repeat password','Şifreyi tekrarla'),
   };
@@ -92,6 +94,7 @@ export function AccountForm({mode,submit,forgot,leave}:Props){
     mark({name:true,email:true,password:true,confirmation:true});
     const invalid=fields.find(field=>errors[field]);
     if(invalid){inputs.current[invalid]?.focus();return;}
+    if(submitDisabled){Keyboard.dismiss();return;}
     void run(()=>submit({...values,name:values.name.trim(),email:values.email.trim()}));
   };
   const requestReset=()=>{
@@ -129,7 +132,7 @@ export function AccountForm({mode,submit,forgot,leave}:Props){
               backgroundColor:c.card,borderColor:error?c.red:active?c.emerald:c.cardBorder}]}>
               <Glyph size={19} color={active?c.emerald:c.muted}/>
               <TextInput ref={node=>{inputs.current[field]=node}} accessibilityLabel={labels[field]} accessibilityHint={error?messages[error]:undefined}
-                autoComplete={secret?login?'current-password':'new-password':field==='name'?'name':'email'}
+                autoComplete={secret?login?'current-password':'new-password':field==='name'?'off':'email'}
                 editable={!busy} autoCorrect={false} autoCapitalize={field==='name'?'words':'none'}
                 keyboardType={field==='email'?'email-address':'default'} secureTextEntry={secret&&!shown[field]}
                 value={values[field]} onChangeText={text=>setValues(prev=>({...prev,[field]:text}))}
@@ -150,13 +153,30 @@ export function AccountForm({mode,submit,forgot,leave}:Props){
         {login&&<TouchableOpacity accessibilityRole="button" disabled={busy} onPress={requestReset} style={{alignSelf:'flex-end',minHeight:44,justifyContent:'center',marginVertical:-8}}>
           <Text style={[type.button,{color:c.emerald}]}>{uiText('Forgot Password?','Şifremi Unuttum')}</Text>
         </TouchableOpacity>}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={button} accessibilityState={{busy,disabled:busy}} disabled={busy}
-          style={[primary.surface,{minHeight:54}]} onPress={save}>
+        {mode==='register'&&<View style={{gap:4}}>
+          <View style={[row,{flexWrap:'wrap',justifyContent:'space-around',columnGap:16,rowGap:0}]}>
+            <TouchableOpacity accessibilityRole="link" disabled={busy} style={{minHeight:44,justifyContent:'center'}}
+              onPress={()=>router.push({pathname:'/policies',params:{section:'terms'}})}>
+              <Text style={[type.small,{color:c.emerald,textDecorationLine:'underline'}]}>{uiText('Read the agreement')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="link" disabled={busy} style={{minHeight:44,justifyContent:'center'}} onPress={()=>router.push('/policies')}>
+              <Text style={[type.small,{color:c.emerald,textDecorationLine:'underline'}]}>{uiText('Privacy notice')}</Text>
+            </TouchableOpacity>
+          </View>
+          <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel={uiText('I accept the Luxtra user agreement.')}
+            accessibilityState={{checked:accepted,disabled:busy}} disabled={busy} onPress={()=>setAccepted(previous=>!previous)}
+            style={[row,{minHeight:48,paddingHorizontal:4}]}>
+            <View style={{width:24,height:24,borderRadius:6,borderWidth:2,borderColor:accepted?c.emerald:c.muted,
+              backgroundColor:accepted?c.emerald:'transparent',alignItems:'center',justifyContent:'center'}}>
+              {accepted&&<Check size={17} strokeWidth={3} color={c.base}/>}
+            </View>
+            <Text style={[type.body,{flex:1,color:c.offWhite}]}>{uiText('I accept the Luxtra user agreement.')}</Text>
+          </TouchableOpacity>
+        </View>}
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={button} accessibilityState={{busy,disabled:submitDisabled}} disabled={submitDisabled}
+          style={[primary.surface,{minHeight:54,opacity:submitDisabled&&!busy?0.55:1}]} onPress={save}>
           {busy?<ActivityIndicator color={primary.ink}/>:<Text style={[type.value,{color:primary.ink}]}>{button}</Text>}
         </TouchableOpacity>
-        {mode==='register'&&<TouchableOpacity accessibilityRole="link" disabled={busy} onPress={()=>router.push('/policies')}>
-          <Text style={[type.small,{color:c.muted,textAlign:'center',lineHeight:20,textDecorationLine:'underline'}]}>{uiText('By signing up, you agree to our Terms of Service and Privacy Policy.','Kayıt olarak Kullanım Şartlarını ve Gizlilik Politikasını kabul etmiş olursun.')}</Text>
-        </TouchableOpacity>}
       </View>
       <View style={[row,{justifyContent:'center',flexWrap:'wrap',gap:6,borderTopWidth:1,paddingTop:12,borderTopColor:c.cardBorder}]}>
         {!reset&&<Text style={[type.body,{color:c.muted}]}>{login?t.noAccount:uiText('Already have an account? ','Zaten hesabın var mı? ')}</Text>}

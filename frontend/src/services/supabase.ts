@@ -1,3 +1,6 @@
+import Constants from 'expo-constants';
+import {nativeBuildVersion} from 'expo-application';
+import {buildHeaders} from '../utils/androidBuild';
 import {sessionStorage} from './sessionStorage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import 'react-native-url-polyfill/auto';
@@ -22,6 +25,7 @@ export function getSupabaseClient(): SupabaseClient | null {
 
     try {
         cachedClient = createClient(supabaseUrl, supabaseAnonKey, {
+            global: { headers: buildHeaders(Constants.executionEnvironment==='storeClient'?null:nativeBuildVersion) },
             auth: {
                 storage: sessionStorage,
                 flowType: 'pkce',
@@ -33,7 +37,7 @@ export function getSupabaseClient(): SupabaseClient | null {
         return cachedClient;
     } catch (error) {
         cachedInitError = error;
-        console.error('[Luxtra] Supabase client initialization failed:', error);
+        console.error('[Luxtra] Supabase client initialization failed');
         return null;
     }
 }

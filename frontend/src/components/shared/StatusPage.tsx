@@ -9,9 +9,9 @@ import {uiText} from '../../store/uiText';
 import {action,icon,type} from '../../store/design';
 
 type Button={label:string;press:()=>void;glyph?:LucideIcon};
-type Props={glyph:LucideIcon;title:string;message?:string;busy?:boolean;button?:Button;warning?:boolean};
+type Props={glyph:LucideIcon;title:string;message?:string;busy?:boolean;button?:Button;secondary?:Button;warning?:boolean};
 
-export function StatusPage({glyph:Glyph,title,message,busy,button,warning}:Props){
+export function StatusPage({glyph:Glyph,title,message,busy,button,secondary,warning}:Props){
   const c=useThemeColors(),language=useStore(s=>s.language);
   const accent=warning?c.amber:c.emerald;
   const primary=action(c,'primary'),Symbol=button?.glyph;
@@ -28,6 +28,9 @@ export function StatusPage({glyph:Glyph,title,message,busy,button,warning}:Props
         {busy?<ActivityIndicator color={primary.ink}/>:Symbol?<Symbol {...icon} color={primary.ink}/>:null}
         <Text style={[type.button,{flexShrink:1,color:primary.ink}]}>{button.label}</Text>
       </TouchableOpacity>:busy?<ActivityIndicator color={c.emerald}/>:null}
+      {secondary&&<TouchableOpacity accessibilityRole="button" onPress={secondary.press} style={{minHeight:48,justifyContent:'center'}}>
+        <Text style={[type.button,{color:c.offWhite,textAlign:'center'}]}>{secondary.label}</Text>
+      </TouchableOpacity>}
     </ScrollView>
   </SafeAreaView>;
 }

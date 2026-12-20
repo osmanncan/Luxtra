@@ -1,9 +1,10 @@
+import {ownAvatar} from '../services/avatar';
 import {backupKey, belongsTo, stagePreferences, type PendingPreferences} from './legacyPreferences';
 import {readCategories} from '../utils/categories';
 import {trackingRows} from '../services/tracking';
 import { FREE_LIMITS, canAddSubscription, canAddResponsibility } from './proFeatures';
 import { translateUi } from './translations/translateUi';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {sessionStorage as protectedStorage} from '../services/sessionStorage';
 import { Alert } from 'react-native';
 import { civilDate, dayKey, dayDifference } from '../utils/dates';
 import { create } from 'zustand';
@@ -172,6 +173,7 @@ interface AppState {
 
 const emptyData = () => ({ lastSync:null, subscriptions: [] as Subscription[], tasks: [] as Task[], customCategories: {} as Record<string, CategoryConfig>, monthlyBudget: 0, achievements: [] as string[], streakCount: 0, longestStreak: 0, lastLoginDate: null as string | null, aiPro:null, freeAiQuestionsUsed: 0, freeAiQuestionResetMonth: '', aiInsight: null, aiLoading: false });
 let readRevision = 0;
+let proRevision = 0;
 let mutationQueue: Promise<unknown> = Promise.resolve();
 const pending = new Set<string>();
 function oncePerRecord(key: string, action: () => Promise<void>) {
@@ -209,7 +211,7 @@ function showFailure(error: unknown) {
     return;
   }
   Alert.alert(translateUi(useStore.getState().language, "Operation failed", "İşlem tamamlanamadı"), translateUi(useStore.getState().language, "Your change was not saved. Check your connection and try again.", "Değişiklik kaydedilmedi. Bağlantını kontrol edip tekrar dene."));
-  console.warn('[Luxtra]', error);
+  console.warn('[Luxtra] Operation failed');
 }
 function mutate(action: () => Promise<void>): Promise<boolean> {
   const owner = useStore.getState().ownerId;
@@ -277,7 +279,7 @@ function taskRow(t: Task, userId: string) {
 const persistedFields = (state: AppState) => ({
   pendingPreferences: state.pendingPreferences && state.pendingPreferences.expires>Date.now() ? state.pendingPreferences : null,
   resetRevisions:state.resetRevisions,
-  lastSync:state.lastSync, signedOutLocally: state.signedOutLocally, accountPreferences: state.accountPreferences, ownerId: state.ownerId, user: state.user, subscriptions: state.subscriptions, tasks: state.tasks, language: state.language, currency: state.currency, theme: state.theme, monthlyBudget: state.monthlyBudget, isBiometricEnabled: state.isBiometricEnabled, customCategories: state.customCategories, notificationsEnabled: state.notificationsEnabled, notificationTime: state.notificationTime, streakCount: state.streakCount, lastLoginDate: state.lastLoginDate, longestStreak: state.longestStreak, achievements: state.achievements });
+  lastSync:state.lastSync, signedOutLocally: state.signedOutLocally, accountPreferences: state.accountPreferences, ownerId: state.ownerId, user: null, subscriptions: state.subscriptions, tasks: state.tasks, language: state.language, currency: state.currency, theme: state.theme, monthlyBudget: state.monthlyBudget, isBiometricEnabled: state.isBiometricEnabled, customCategories: state.customCategories, notificationsEnabled: state.notificationsEnabled, notificationTime: state.notificationTime, streakCount: state.streakCount, lastLoginDate: state.lastLoginDate, longestStreak: state.longestStreak, achievements: state.achievements });
 
 function restoredPreferences(state:AppState, old:NonNullable<PendingPreferences>) {
   const today=dayKey();
@@ -308,13 +310,13 @@ function resetFields(state:AppState,id:string,revision:string,email=state.ownerI
 let retireBackup=false;
 let storageFailed=false;
 const storage=createJSONStorage<Partial<ReturnType<typeof persistedFields>>>(()=>({
-  getItem:key=>AsyncStorage.getItem(key),
-  removeItem:key=>AsyncStorage.removeItem(key),
+  getItem:key=>protectedStorage.getItem(key),
+  removeItem:key=>protectedStorage.removeItem(key),
   async setItem(key,value){
     if(storageFailed) return;
-    await AsyncStorage.setItem(key,value);
+    await protectedStorage.setItem(key,value);
     if (retireBackup) {
-      try { await AsyncStorage.removeItem(backupKey); retireBackup=false; }
+      try { await protectedStorage.removeItem(backupKey); retireBackup=false; }
       catch { console.warn('Legacy backup cleanup will be retried.'); }
     }
   },
@@ -327,7 +329,7 @@ export const useStore = create<AppState>()(persist<AppState, [], [], Partial<Ret
   setUser: user => set({ user }),
   acceptSession: authUser => {
     const current = get();
-    if (current.ownerId !== authUser?.id) readRevision++;
+    if (current.ownerId !== authUser?.id) {readRevision++;proRevision++;}
     const accountPreferences = { ...current.accountPreferences };
     if (current.ownerId && current.ownerId !== authUser?.id) {
       const { customCategories, monthlyBudget, achievements, streakCount, longestStreak, lastLoginDate, currency } = current;
@@ -339,8 +341,11 @@ export const useStore = create<AppState>()(persist<AppState, [], [], Partial<Ret
       return;
     }
     const changed = get().ownerId !== authUser.id;
-    set({ ...(changed ? { recoveryMode: false, ...emptyData(), ...accountPreferences[authUser.id], currency:accountPreferences[authUser.id]?.currency ?? 'TRY' } : {}), accountPreferences, ownerId: authUser.id, user: { id: authUser.id, name: authUser.user_metadata?.full_name || 'Luxtra', email: authUser.email || '', avatar: authUser.user_metadata?.avatar_url, isPro: changed ? authUser.app_metadata?.is_pro === true : current.user?.isPro ?? false,
-      proStatus: changed ? 'unknown' : current.user?.proStatus } });
+    const profile=authUser.user_metadata;
+    const name=typeof profile?.full_name==='string' ? profile.full_name.trim() : '';
+    const avatar=ownAvatar(authUser.id,profile?.avatar_url) ? profile.avatar_url : undefined;
+    set({ ...(changed ? { recoveryMode: false, ...emptyData(), ...accountPreferences[authUser.id], currency:accountPreferences[authUser.id]?.currency ?? 'TRY' } : {}), accountPreferences, ownerId: authUser.id, user: { id: authUser.id, name, email: authUser.email || '', avatar, isPro: changed || !current.user ? authUser.app_metadata?.is_pro === true : current.user?.isPro ?? false,
+      proStatus: changed || !current.user ? 'unknown' : current.user?.proStatus } });
     if (changed) void rebuildReminders();
   },
   login: async (email, password) => {
@@ -358,7 +363,7 @@ export const useStore = create<AppState>()(persist<AppState, [], [], Partial<Ret
     try {
       const { requireSupabaseClient } = await import('../services/supabase');
       const Linking = await import('expo-linking');
-      const { data, error } = await requireSupabaseClient().auth.signUp({ email: email?.trim() || '', password: password || '', options: { data: { full_name: name }, emailRedirectTo: Linking.createURL('login') } });
+      const { data, error } = await requireSupabaseClient().auth.signUp({ email: email?.trim() || '', password: password || '', options: { ...(name?.trim() ? {data:{full_name:name.trim()}} : {}), emailRedirectTo: Linking.createURL('login') } });
       if (error) throw error;
       if (!data.session) return { success: true, needsConfirmation: true, message: translateUi(get().language, "Confirm the link in your email to continue.", "E-postandaki bağlantıyı onaylayarak devam et.") };
       set({ signedOutLocally: false });
@@ -373,7 +378,7 @@ export const useStore = create<AppState>()(persist<AppState, [], [], Partial<Ret
     const { getSupabaseClient } = await import('../services/supabase');
     const { PurchaseService } = await import('../services/purchaseService');
     await Promise.all([
-      PurchaseService.logout().catch(error => console.warn('Purchase logout failed', error)),
+      PurchaseService.logout().catch(() => console.warn('Purchase logout failed')),
       (async () => {
         try {
           const result = await getSupabaseClient()?.auth.signOut({ scope: 'local' });
@@ -394,7 +399,22 @@ export const useStore = create<AppState>()(persist<AppState, [], [], Partial<Ret
   updateProfile: async updates => {
     const { client, id } = await authenticatedClient();
     if (updates.id && updates.id !== id) throw new Error('SESSION_REQUIRED');
-    const { data, error } = await client.auth.updateUser({ ...(updates.email && updates.email !== get().user?.email ? { email: updates.email } : {}), data: { full_name: updates.name ?? get().user?.name, ...('avatar' in updates ? { avatar_url: updates.avatar || null } : {}) } });
+    const current=get().user;
+    if(!current || current.id!==id)throw new Error('SESSION_REQUIRED');
+    const metadata:{full_name?:string|null;avatar_url?:string|null}={};
+    if(updates.name!==undefined && updates.name.trim()!==current.name)
+      metadata.full_name=updates.name.trim()||null;
+    if('avatar' in updates){
+      if(updates.avatar && !ownAvatar(id,updates.avatar))throw new Error('INVALID_AVATAR');
+      metadata.avatar_url=updates.avatar||null;
+    }
+    const email=updates.email?.trim();
+    const patch={
+      ...(email && email!==current.email ? {email} : {}),
+      ...(Object.keys(metadata).length ? {data:metadata} : {}),
+    };
+    if(!Object.keys(patch).length)return;
+    const { data, error } = await client.auth.updateUser(patch);
     if (error) throw error;
     if (stillOwner(id)) get().acceptSession(data.user);
   },
@@ -474,8 +494,9 @@ export const useStore = create<AppState>()(persist<AppState, [], [], Partial<Ret
   setMonthlyBudget: monthlyBudget => { if (Number.isFinite(monthlyBudget) && monthlyBudget >= 0) set({ monthlyBudget }); },
   toggleBiometric: () => set({ isBiometricEnabled: !get().isBiometricEnabled }),
   upgradeToPro: async pkg => {
-    const { PurchaseService } = await import('../services/purchaseService');
     const buyer=get().ownerId;
+    const { PurchaseService } = await import('../services/purchaseService');
+    if (!buyer || !stillOwner(buyer)) return false;
     const result = await PurchaseService.purchasePackage(pkg, buyer);
     if (!buyer || !stillOwner(buyer)) return false;
     if (!result.success) { if (result.error !== 'USER_CANCELLED') Alert.alert(translateUi(get().language,"An error occurred during purchase. Please try again.","Satın alma işlemi sırasında bir hata oluştu. Tekrar dene.")); return false; }
@@ -485,25 +506,32 @@ export const useStore = create<AppState>()(persist<AppState, [], [], Partial<Ret
   },
   cancelPro: async () => { const { PurchaseService } = await import('../services/purchaseService'); await PurchaseService.manageSubscription(); },
   refreshProStatus: async () => {
-    const { PurchaseService } = await import('../services/purchaseService');
-    const owner = get().ownerId;
+    const owner=get().ownerId;
+    const revision=++proRevision;
     if (!owner) return;
+    const { PurchaseService } = await import('../services/purchaseService');
     const { requireSupabaseClient } = await import('../services/supabase');
+    if(revision!==proRevision || !stillOwner(owner))return;
+    if(PurchaseService.isAvailable())
+      await PurchaseService.identifyUser(owner).catch(()=>{});
+    if(revision!==proRevision || !stillOwner(owner))return;
     const [store,server] = await Promise.all([
       PurchaseService.checkProStatus(owner).catch(()=>null),
-      Promise.resolve(requireSupabaseClient().from('premium_access').select('active,expires_at').eq('user_id',owner).maybeSingle())
+      Promise.resolve().then(()=>requireSupabaseClient().from('premium_access').select('active,expires_at').eq('user_id',owner).maybeSingle())
         .then(({data,error})=>error ? null : !!data?.active && (!data.expires_at || Date.parse(data.expires_at)>Date.now())).catch(()=>null),
     ]);
     const user = get().user;
-    if (!user || !stillOwner(owner)) return;
-    const unknown = (store === null && server === null) || (user.isPro && (server===null || (store===null && PurchaseService.isAvailable())) && !server && !store);
+    if (!user || revision!==proRevision || !stillOwner(owner)) return;
+    // A single negative result cannot rule out a purchase when the other check failed.
+    const unknown = !store && !server && (server===null || (store===null && PurchaseService.isAvailable()));
     const differs = store !== null && server !== null && store !== server;
     set({user:{...user, isPro: unknown ? user.isPro : !!(store || server),
       proStatus: unknown ? 'unknown' : differs ? 'pending' : 'verified'} });
   },
   restorePurchases: async () => {
-    const { PurchaseService } = await import('../services/purchaseService');
     const owner = get().ownerId;
+    const { PurchaseService } = await import('../services/purchaseService');
+    if (!owner || !stillOwner(owner)) throw new Error('SESSION_REQUIRED');
     const isPro = await PurchaseService.restorePurchases(owner);
     if (!owner || !stillOwner(owner)) throw new Error('SESSION_REQUIRED');
     await get().refreshProStatus();
@@ -583,7 +611,9 @@ export const useStore = create<AppState>()(persist<AppState, [], [], Partial<Ret
     if (next.isRecurring && !base.isRecurring && !get().user?.isPro) throw new Error('LIMIT_REACHED');
     const {client,id} = await authenticatedClient();
     const old = taskRow(base,id), row = taskRow(next,id);
-    const {id: _, user_id, ...patch} = row;
+    // Completion and reopening are atomic server operations with history.
+    if (row.is_completed !== old.is_completed) throw new Error('STALE_RECORD');
+    const {id: _, user_id, is_completed, ...patch} = row;
     let query = client.from('tasks').update(patch).eq('user_id',id).eq('id',base.id)
       .eq('due_date',old.due_date).eq('is_completed',old.is_completed).eq('title',old.title);
     for (const key of ['is_recurring','recurring_months','reminder_date','reminder_months'] as const) {
@@ -638,7 +668,7 @@ export const useStore = create<AppState>()(persist<AppState, [], [], Partial<Ret
   migrate: async (persisted: unknown,version) => {
     const saved = persisted && typeof persisted === 'object' ? persisted as Partial<ReturnType<typeof persistedFields>> : {};
     if(version===2){
-      const raw=await AsyncStorage.getItem(backupKey);
+      const raw=await protectedStorage.getItem(backupKey);
       let pendingPreferences:PendingPreferences=null;
       if(raw){
         try { pendingPreferences=stagePreferences(JSON.parse(raw),CURRENCIES); }
@@ -658,14 +688,14 @@ export const useStore = create<AppState>()(persist<AppState, [], [], Partial<Ret
   merge:(stored,current)=>{
     const saved=stored as Partial<ReturnType<typeof persistedFields>> | undefined;
     const pending=saved?.pendingPreferences;
-    return {...current,...saved,pendingPreferences:pending && pending.expires>Date.now() ? pending : null};
+    return {...current,...saved,user:null,pendingPreferences:pending && pending.expires>Date.now() ? pending : null};
   },
   partialize: persistedFields,
   onRehydrateStorage: () => {
     storageFailed=false;
     return (_state,error)=>{
       storageFailed=!!error;
-      if(error) console.warn('Storage load failed',error);
+      if(error) console.warn('Storage load failed');
       else retireBackup=true;
       useStore.setState({hasHydrated:!error,storageFailed});
     };

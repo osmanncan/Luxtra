@@ -7,12 +7,13 @@ async function fetchRates(baseCurrency:string):Promise<Rates>{
             if (!response.ok) throw new Error('RATES_UNAVAILABLE');
             const data = await response.json();
 
-            if (data && data.result === 'success') {
+            if (data?.result === 'success' && data.rates && typeof data.rates==='object' && !Array.isArray(data.rates) &&
+                (!data.base_code || data.base_code===baseCurrency)) {
                 return data.rates;
             }
             return null;
         } catch (error) {
-            console.error('Error fetching currency rates:', error);
+            // The caller exposes retry without reporting account data.
             return null;
         }
 }
@@ -28,8 +29,9 @@ export const CurrencyService = {
         if (fromCurrency === toCurrency) return amount;
 
         const rates = await CurrencyService.getRates(fromCurrency);
-        if (rates && rates[toCurrency]) {
-            return amount * rates[toCurrency];
+        const rate = rates?.[toCurrency];
+        if (typeof rate==='number' && Number.isFinite(rate) && rate>0 && Number.isFinite(amount*rate)) {
+            return amount * rate;
         }
         throw new Error('RATES_UNAVAILABLE');
     }

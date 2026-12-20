@@ -1,3 +1,4 @@
+import {ownAvatar,PHOTO_URL_SECONDS} from '../src/services/avatar';
 import {action,icon,panel,type} from '../src/store/design';
 import {FormField} from '../src/components/shared/FormField';
 import {SettingsPage} from '../src/components/shared/SettingsPage';
@@ -31,13 +32,13 @@ function Profile(){
     React.useEffect(() => {
       let active = true;
       setAvatarUri(null);
-      if (user?.avatar) void requireSupabaseClient().storage.from('avatars').createSignedUrl(user.avatar, 3600).then(({data}) => { if(active) setAvatarUri(data?.signedUrl ?? null); }).catch(()=>{if(active)setAvatarUri(null)});
+      if (user && ownAvatar(user.id,user.avatar)) void requireSupabaseClient().storage.from('avatars').createSignedUrl(user.avatar, PHOTO_URL_SECONDS).then(({data}) => { if(active) setAvatarUri(data?.signedUrl ?? null); }).catch(()=>{if(active)setAvatarUri(null)});
       return () => { active = false; };
-    }, [user?.avatar]);
+    }, [user?.id,user?.avatar]);
 
     const handleSave = async () => {
       if (busy) return;
-      if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { Alert.alert(uiText("Enter a valid name and email.", "Geçerli isim ve e-posta gir.")); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { Alert.alert(uiText('Enter a valid email address.')); return; }
       setBusy(true);
       try {
         const emailChanged = email.trim() !== user?.email;
@@ -63,7 +64,7 @@ function Profile(){
         if (!['image/jpeg','image/png','image/webp'].includes(mime)) throw new Error('JPEG, PNG, WebP');
         if (data.user.id !== user?.id) throw new Error('SESSION_REQUIRED');
         const path = data.user.id + '/profile-'+Date.now()+'.' + (mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg');
-        const { error } = await client.storage.from('avatars').upload(path, await file.arrayBuffer(), { contentType: mime, upsert: true });
+        const { error } = await client.storage.from('avatars').upload(path, await file.arrayBuffer(), { contentType: mime, upsert: false });
         if (error) throw error;
         try { await updateProfile({ id:data.user.id, avatar: path }); }
         catch(error) {
@@ -72,7 +73,7 @@ function Profile(){
             await client.storage.from('avatars').remove([path]);
           throw error;
         }
-        if(user.avatar && user.avatar.startsWith(data.user.id+'/')) {
+        if(ownAvatar(data.user.id,user.avatar)) {
           const removed=await client.storage.from('avatars').remove([user.avatar]);
           if(removed.error) console.warn('Avatar cleanup pending');
         }
@@ -86,17 +87,17 @@ function Profile(){
       try {
         await updateProfile({id:user.id,avatar:''});
         setAvatarUri(null);
+        if(!ownAvatar(user.id,user.avatar)) return;
         const {error}=await requireSupabaseClient().storage.from('avatars').remove([user.avatar]);
         if(error) throw error;
       } catch (e){ Alert.alert(t.changePhoto,e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
     };
     if (!user) return null;
 
-    const validName=!!name.trim();
     const validEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
     const emailChanged=email.trim()!==user.email;
     const changed=name.trim()!==user.name||emailChanged;
-    const canSave=changed&&validName&&validEmail&&!busy;
+    const canSave=changed&&validEmail&&!busy;
     const primary=action(c,'primary');
     const initial=Array.from(name.trim()||user.name||'?')[0].toLocaleUpperCase(language);
     return <SettingsPage title={t.editProfile}>
@@ -120,9 +121,8 @@ function Profile(){
         <Text style={[type.small,{color:c.muted,textAlign:'center'}]}>{uiText('Photo changes are saved immediately.','Fotoğraf değişiklikleri hemen kaydedilir.')}</Text>
       </View>
       <View style={{marginTop:4}}>
-        <FormField label={t.name} value={name} onChangeText={setName} colors={c} editable={!busy}
-          autoCapitalize="words" autoComplete="name" placeholder={t.namePlaceholder} icon={<User {...icon} color={c.muted}/>}
-          error={!validName?uiText('Required field','Bu alanı doldur.'):undefined}/>
+        <FormField label={uiText('Display name (optional)','Görünen ad (isteğe bağlı)')} value={name} onChangeText={setName} colors={c} editable={!busy}
+          autoCapitalize="words" autoComplete="off" placeholder="" icon={<User {...icon} color={c.muted}/>}/>
         <FormField label={t.email} value={email} onChangeText={setEmail} colors={c} editable={!busy}
           autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email"
           placeholder={t.emailPlaceholder} icon={<Mail {...icon} color={c.muted}/>}

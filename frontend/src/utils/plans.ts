@@ -1,8 +1,10 @@
 import type {PurchasesPackage} from 'react-native-purchases';
 
+const playIds={MONTHLY:'pro_monthly:monthly-base',ANNUAL:'pro_yearly:yearly-base'};
+
 export function availablePlans(packages:PurchasesPackage[]){
   return (['MONTHLY','ANNUAL'] as const).flatMap(period=>{
-    const pkg=packages.find(p=>p.packageType===period&&p.product?.priceString?.trim());
+    const pkg=packages.find(p=>p.packageType===period && p.product?.identifier===playIds[period] && p.product.priceString?.trim());
     return pkg?[pkg]:[];
   });
 }

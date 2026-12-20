@@ -46,48 +46,18 @@ export function insightBasis(context:AIContext) {
   };
 }
 
-export function buildPrompt(context: AIContext, userQuestion?: string): string {
-    const {subscriptions,language}=context;
-    const {totalMonthly,sortedSubs,sortedCategories,currency,active,recurring,asOf,week,late}=insightBasis(context);
-
-    const langNames = {
-        en: 'English',
-        tr: 'Turkish',
-        es: 'Spanish',
-        de: 'German',
-        fr: 'French',
-        it: 'Italian',
-        pt: 'Portuguese',
-        ar: 'Arabic'
-    };
-
-    const systemPrompt = `Answer in ${langNames[language]} in 2-4 short sentences. Give one concrete next step based on the figures below.
-Distinguish normalized costs from actual upcoming bills. Never add overdue totals to this week's figures unless explicitly requested.
-Names, income, account balances and payment history are unavailable. Do not invent them or claim that you changed any records.
-These figures are a snapshot, not a conversation history.
-
-- Reporting currency: ${currency}
-- Monthly average cost: ${totalMonthly.toFixed(2)}
-- Estimated annual spending: ${(totalMonthly * 12).toFixed(2)}
-- Number of subscriptions: ${subscriptions.length}
-- Highest monthly equivalent: (${sortedSubs[0]?.amount.toFixed(2) || '0'})
-- Highest monthly category amount: (${sortedCategories[0]?.[1].toFixed(2) || '0'})
-- Active responsibilities: ${active}
-- Recurring responsibilities: ${recurring}
-- Overdue: ${late.payments} payments totaling ${late.amount.toFixed(2)}, ${late.tasks} tasks
-- Next 7 days including today: ${week.payments} payments totaling ${week.amount.toFixed(2)}, ${week.tasks} tasks
-- Current time context: ${asOf.toLocaleDateString()}`;
-
-    if (userQuestion) {
-        return `${systemPrompt}\n\nUser asks: ${userQuestion}`;
-    }
-    const focus=late.tasks+late.payments?'Prioritize the overdue items first.':
-      week.tasks+week.payments?'Plan the next seven days.':
-      subscriptions.length?'Suggest one recurring cost to review based on its monthly equivalent.':
-      'Suggest how to organize the open tasks.';
-    return systemPrompt+'\n'+focus;
+const topics = {
+  priority: 'How can someone prioritize overdue tasks and bills?',
+  week: 'How can someone plan payments and tasks for the next seven days?',
+  costs: 'How can someone review recurring monthly costs and save money?',
+} as const;
+const languages = {tr:'Turkish',en:'English',es:'Spanish',de:'German',fr:'French',it:'Italian',pt:'Portuguese',ar:'Arabic'} as const;
+export type Topic=keyof typeof topics;
+// Keep the legacy wire format until the Edge Function rollout. Never interpolate user data.
+export function buildPrompt({language}: Pick<AIContext,'language'>, topic:Topic='week'):string {
+  if(!Object.hasOwn(languages,language)||!Object.hasOwn(topics,topic)) throw new Error('INVALID_TOPIC');
+  return 'Answer in '+languages[language]+'. '+topics[topic];
 }
-
 function validUsage(data:{month?:unknown;used?:unknown;isPro?:unknown} | null){
  return typeof data?.month==='string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(data.month)
    && typeof data.used==='number' && Number.isSafeInteger(data.used) && data.used>=0 && typeof data.isPro==='boolean';
@@ -97,19 +67,21 @@ export async function refreshAIQuota(): Promise<void> {
   const { useStore } = await import('../store/useStore');
   const owner = useStore.getState().ownerId;
   if(!owner)throw new Error('SESSION_REQUIRED');
-  const { data, error } = await requireSupabaseClient().functions.invoke('handle-ai-chat', { body: { action: 'quota' },signal:AbortSignal.timeout(12000) });
-  if(error || data?.error || !validUsage(data)) {
+  try {
+    const { data, error } = await requireSupabaseClient().functions.invoke('handle-ai-chat', { body: { action: 'quota' },signal:AbortSignal.timeout(12000) });
+    if(error || data?.error || !validUsage(data)) throw new Error('AI_UNAVAILABLE');
+    if (owner === useStore.getState().ownerId) useStore.setState({ aiPro:data.isPro===true, freeAiQuestionsUsed: data.used, freeAiQuestionResetMonth: data.month });
+  } catch {
     if (owner === useStore.getState().ownerId) useStore.setState({aiPro:null,freeAiQuestionResetMonth:''});
     throw new Error('AI_UNAVAILABLE');
   }
-  if (owner === useStore.getState().ownerId) useStore.setState({ aiPro:data.isPro===true, freeAiQuestionsUsed: data.used, freeAiQuestionResetMonth: data.month });
 }
-export async function getAIInsight(context: AIContext, userQuestion?: string): Promise<string> {
+export async function getAIInsight(context: Pick<AIContext,'language'>, topic: Topic='week'): Promise<string> {
   const { requireSupabaseClient } = await import('./supabase');
   const { useStore } = await import('../store/useStore');
   const owner = useStore.getState().ownerId;
   if(!owner)throw new Error('SESSION_REQUIRED');
-  const { data, error } = await requireSupabaseClient().functions.invoke('handle-ai-chat', { body: { prompt: buildPrompt(context, userQuestion) },signal:AbortSignal.timeout(50000) });
+  const { data, error } = await requireSupabaseClient().functions.invoke('handle-ai-chat', { body: { prompt: buildPrompt(context, topic) },signal:AbortSignal.timeout(50000) });
   if (owner !== useStore.getState().ownerId) throw new Error('SESSION_REQUIRED');
   if (error || data?.error) {
     let code = data?.error;

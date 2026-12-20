@@ -1,5 +1,22 @@
 // Supplemental interface translations. Keys are the English source strings.
 export const uiCatalog: Record<string, Record<string, string>> = {
+  "I accept the Luxtra user agreement.": {"tr":"Luxtra Kullanım Sözleşmesi’ni kabul ediyorum.","es":"Acepto el acuerdo de usuario de Luxtra.","de":"Ich akzeptiere die Nutzungsbedingungen von Luxtra.","fr":"J’accepte les conditions d’utilisation de Luxtra.","it":"Accetto i termini di utilizzo di Luxtra.","pt":"Aceito os termos de uso da Luxtra.","ar":"أوافق على اتفاقية استخدام Luxtra."},
+  "Read the agreement": {"tr":"Sözleşmeyi oku","es":"Leer el acuerdo","de":"Vertrag lesen","fr":"Lire les conditions","it":"Leggi i termini","pt":"Ler os termos","ar":"قراءة الاتفاقية"},
+  "Privacy notice": {"tr":"KVKK aydınlatma metni","es":"Aviso de privacidad","de":"Datenschutzhinweise","fr":"Notice de confidentialité","it":"Informativa sulla privacy","pt":"Aviso de privacidade","ar":"إشعار الخصوصية"},
+  "Update Luxtra to continue": {"tr":"Devam etmek için Luxtra’yı güncelle","es":"Actualiza Luxtra para continuar","de":"Aktualisiere Luxtra, um fortzufahren","fr":"Mets Luxtra à jour pour continuer","it":"Aggiorna Luxtra per continuare","pt":"Atualize o Luxtra para continuar","ar":"حدّث Luxtra للمتابعة"},
+  "Install the latest version from Google Play. Do not uninstall the app.": {"tr":"Uygulamayı kaldırmadan Google Play’den en son sürümü yükle.","es":"Instala la última versión desde Google Play sin desinstalar la app.","de":"Installiere die neueste Version über Google Play, ohne die App zu deinstallieren.","fr":"Installe la dernière version depuis Google Play sans désinstaller l’application.","it":"Installa la versione più recente da Google Play senza disinstallare l’app.","pt":"Instale a versão mais recente pelo Google Play sem desinstalar o app.","ar":"ثبّت أحدث إصدار من Google Play دون إزالة التطبيق."},
+  "Open Google Play": {"tr":"Google Play’i aç","es":"Abrir Google Play","de":"Google Play öffnen","fr":"Ouvrir Google Play","it":"Apri Google Play","pt":"Abrir Google Play","ar":"فتح Google Play"},
+  "Open Google Play and search for Luxtra.": {"tr":"Google Play’i açıp Luxtra’yı ara.","es":"Abre Google Play y busca Luxtra.","de":"Öffne Google Play und suche nach Luxtra.","fr":"Ouvre Google Play et recherche Luxtra.","it":"Apri Google Play e cerca Luxtra.","pt":"Abra o Google Play e procure Luxtra.","ar":"افتح Google Play وابحث عن Luxtra."},
+  "Checking app version…": {"tr":"Uygulama sürümü kontrol ediliyor…","es":"Comprobando la versión…","de":"App-Version wird geprüft…","fr":"Vérification de la version…","it":"Verifica della versione…","pt":"Verificando a versão…","ar":"جارٍ التحقق من إصدار التطبيق…"},
+  "Could not verify the app version. Check your connection.": {"tr":"Uygulama sürümü doğrulanamadı. Bağlantını kontrol et.","es":"No se pudo verificar la versión. Revisa tu conexión.","de":"Version konnte nicht geprüft werden. Prüfe deine Verbindung.","fr":"Version non vérifiée. Vérifie ta connexion.","it":"Impossibile verificare la versione. Controlla la connessione.","pt":"Não foi possível verificar a versão. Confira sua conexão.","ar":"تعذر التحقق من الإصدار. تحقق من اتصالك."},
+  "Display name (optional)": {"tr":"Görünen ad (isteğe bağlı)","es":"Nombre visible (opcional)","de":"Anzeigename (optional)","fr":"Nom affiché (facultatif)","it":"Nome visualizzato (facoltativo)","pt":"Nome de exibição (opcional)","ar":"اسم العرض (اختياري)"},
+  "Terms and privacy": {"tr":"Şartlar ve gizlilik","es":"Condiciones y privacidad","de":"Bedingungen und Datenschutz","fr":"Conditions et confidentialité","it":"Termini e privacy","pt":"Termos e privacidade","ar":"الشروط والخصوصية"},
+  "Terms of use": {"tr":"Kullanım sözleşmesi","es":"Condiciones de uso","de":"Nutzungsbedingungen","fr":"Conditions d’utilisation","it":"Termini di utilizzo","pt":"Termos de uso","ar":"شروط الاستخدام"},
+  "Privacy": {"tr":"KVKK ve gizlilik","es":"Privacidad","de":"Datenschutz","fr":"Confidentialité","it":"Privacy","pt":"Privacidade","ar":"الخصوصية"},
+  "Data and account deletion": {"tr":"Veri ve hesap silme","es":"Eliminación de datos y cuenta","de":"Daten und Konto löschen","fr":"Suppression des données et du compte","it":"Eliminazione dei dati e dell’account","pt":"Exclusão de dados e da conta","ar":"حذف البيانات والحساب"},
+  "Privacy request": {"tr":"KVKK başvurusu","es":"Solicitud de privacidad","de":"Datenschutzanfrage","fr":"Demande de confidentialité","it":"Richiesta sulla privacy","pt":"Solicitação de privacidade","ar":"طلب بشأن الخصوصية"},
+  "Manage Google Play subscriptions": {"tr":"Google Play aboneliklerini yönet","es":"Gestionar suscripciones de Google Play","de":"Google Play-Abos verwalten","fr":"Gérer les abonnements Google Play","it":"Gestisci gli abbonamenti Google Play","pt":"Gerenciar assinaturas do Google Play","ar":"إدارة اشتراكات Google Play"},
+  "Request account deletion": {"tr":"Hesap silme talebi","es":"Solicitar eliminación de la cuenta","de":"Kontolöschung beantragen","fr":"Demander la suppression du compte","it":"Richiedi eliminazione dell’account","pt":"Solicitar exclusão da conta","ar":"طلب حذف الحساب"},
   "Advertisement": {"tr":"Reklam","es":"Publicidad","de":"Werbung","fr":"Publicité","it":"Pubblicità","pt":"Publicidade","ar":"إعلان"},
   "Ad privacy choices": {"tr":"Reklam gizliliği tercihleri","es":"Privacidad de anuncios","de":"Datenschutz für Werbung","fr":"Confidentialité des annonces","it":"Privacy degli annunci","pt":"Privacidade dos anúncios","ar":"خيارات خصوصية الإعلانات"},
   "How should I plan the next 7 days?": {"tr":"Önümüzdeki 7 günü nasıl planlayayım?","es":"¿Cómo organizo los próximos 7 días?","de":"Wie plane ich die nächsten 7 Tage?","fr":"Comment organiser les 7 prochains jours ?","it":"Come organizzo i prossimi 7 giorni?","pt":"Como organizar os próximos 7 dias?","ar":"كيف أخطط للأيام السبعة القادمة؟"},
@@ -8,7 +25,7 @@ export const uiCatalog: Record<string, Record<string, string>> = {
   "Ask a question or add a record for a personalized suggestion.": {"tr":"Bir soru yaz veya sana özel öneri almak için kayıt ekle.","es":"Escribe una pregunta o añade un registro para recibir una sugerencia personalizada.","de":"Stelle eine Frage oder füge für einen persönlichen Tipp einen Eintrag hinzu.","fr":"Pose une question ou ajoute une entrée pour un conseil personnalisé.","it":"Fai una domanda o aggiungi una voce per un consiglio personalizzato.","pt":"Faça uma pergunta ou adicione um registro para receber uma sugestão personalizada.","ar":"اطرح سؤالًا أو أضف سجلًا للحصول على اقتراح مخصص."},
   "{0} payments · {1} tasks": {"tr":"{0} ödeme · {1} görev","es":"{0} pagos · {1} tareas","de":"{0} Zahlungen · {1} Aufgaben","fr":"{0} paiements · {1} tâches","it":"{0} pagamenti · {1} attività","pt":"{0} pagamentos · {1} tarefas","ar":"الدفعات {0} · المهام {1}"},
   "Past due": {"tr":"Gecikenler","es":"Vencidos","de":"Überfällig","fr":"En retard","it":"Scaduti","pt":"Em atraso","ar":"متأخرات"},
-  "Your question, language, date, currency, totals and counts go to Gemini or xAI. Leave out personal details.": {"tr":"Sorun, dil, tarih, para birimi, toplamlar ve kayıt sayıları Gemini veya xAI ile paylaşılır. Kişisel bilgi yazma.","es":"Tu pregunta, idioma, fecha, moneda, totales y recuentos se envían a Gemini o xAI. Evita datos personales.","de":"Frage, Sprache, Datum, Währung, Summen und Anzahlen gehen an Gemini oder xAI. Keine persönlichen Angaben eingeben.","fr":"Question, langue, date, devise, totaux et nombres sont envoyés à Gemini ou xAI. Évite les données personnelles.","it":"Domanda, lingua, data, valuta, totali e conteggi vanno a Gemini o xAI. Evita dati personali.","pt":"Pergunta, idioma, data, moeda, totais e contagens são enviados ao Gemini ou xAI. Evite dados pessoais.","ar":"يُرسل سؤالك واللغة والتاريخ والعملة والمجاميع والأعداد إلى Gemini أو xAI. تجنب التفاصيل الشخصية."},
+  "Gemini receives only the selected standard question and language. Your figures stay out of the AI request.": {"tr":"Gemini’ye yalnızca seçtiğin hazır soru ve dil gönderilir. Tutarların ve kayıtların yapay zekâ isteğine eklenmez.","es":"Gemini solo recibe la pregunta predefinida y el idioma. No se envían tus registros.","fr":"Gemini reçoit uniquement la question prédéfinie et la langue, sans tes données financières.","it":"Gemini riceve solo la domanda predefinita e la lingua, senza i tuoi dati finanziari.","de":"Gemini erhält nur die ausgewählte Standardfrage und Sprache, keine Finanzdaten.","pt":"O Gemini recebe apenas a pergunta predefinida e o idioma, sem dados financeiros.","ar":"يتلقى Gemini السؤال الجاهز واللغة فقط، دون سجلاتك المالية."},
   "Checking your session…": {"tr":"Oturumun doğrulanıyor…","es":"Verificando tu sesión…","de":"Sitzung wird geprüft…","fr":"Vérification de la session…","it":"Verifica della sessione…","pt":"Verificando sua sessão…","ar":"جارٍ التحقق من جلستك…"},
   "Could not verify your session": {"tr":"Oturum doğrulanamadı","es":"No se pudo verificar tu sesión","de":"Sitzung nicht bestätigt","fr":"Session non vérifiée","it":"Sessione non verificata","pt":"Não foi possível verificar a sessão","ar":"تعذر التحقق من جلستك"},
   "Check your connection and try again. Your records stay hidden until verification.": {"tr":"Bağlantını kontrol edip tekrar dene. Doğrulama tamamlanana kadar kayıtların gizli kalır.","es":"Comprueba tu conexión y vuelve a intentarlo. Tus datos siguen ocultos hasta la verificación.","de":"Prüfe deine Verbindung und versuche es erneut. Deine Daten bleiben bis zur Prüfung verborgen.","fr":"Vérifiez votre connexion et réessayez. Vos données restent masquées jusqu’à la vérification.","it":"Controlla la connessione e riprova. I dati restano nascosti fino alla verifica.","pt":"Verifique a conexão e tente novamente. Seus dados ficam ocultos até a verificação.","ar":"تحقق من الاتصال وحاول مجددًا. تظل سجلاتك مخفية حتى التحقق."},
@@ -114,7 +131,6 @@ export const uiCatalog: Record<string, Record<string, string>> = {
   "Home": {"tr":"Ana sayfa","es":"Inicio","de":"Startseite","fr":"Accueil","it":"Home","pt":"Início","ar":"الرئيسية"},
   "Monthly average": {"tr":"Aylık ortalama","es":"Promedio mensual","de":"Monatsdurchschnitt","fr":"Moyenne mensuelle","it":"Media mensile","pt":"Média mensal","ar":"المتوسط الشهري"},
   "Annual estimate": {"tr":"Yıllık tahmin","es":"Estimación anual","de":"Jahresprognose","fr":"Estimation annuelle","it":"Stima annuale","pt":"Estimativa anual","ar":"التقدير السنوي"},
-  "Your question, currency, totals and counts go to Gemini or xAI. Avoid personal details.": {"tr":"Yazdığın soru, para birimi, tutarlar ve kayıt sayıları Gemini veya xAI ile paylaşılır. Kişisel bilgi yazma.","es":"Gemini o xAI reciben tu pregunta, moneda, totales y recuentos. Evita datos personales.","de":"Gemini oder xAI erhält Frage, Währung, Summen und Anzahlen. Keine persönlichen Angaben eingeben.","fr":"Gemini ou xAI reçoit la question, la devise, les totaux et les nombres. Évite les données personnelles.","it":"Gemini o xAI riceve domanda, valuta, totali e conteggi. Evita dati personali.","pt":"Gemini ou xAI recebe pergunta, moeda, totais e contagens. Evite dados pessoais.","ar":"يتم إرسال السؤال والعملة والمجاميع والأعداد إلى Gemini أو xAI. تجنب البيانات الشخصية."},
   "Forecast": {"tr":"Tahmin","es":"Previsión","de":"Prognose","fr":"Prévision","it":"Previsione","pt":"Previsão","ar":"توقع"},
   "Reopen": {"tr":"Yeniden aç","es":"Reabrir","de":"Wieder öffnen","fr":"Rouvrir","it":"Riapri","pt":"Reabrir","ar":"إعادة الفتح"},
   "No plans available": {"tr":"Kullanılabilir plan yok","es":"No hay planes disponibles","de":"Keine Tarife verfügbar","fr":"Aucune offre disponible","it":"Nessun piano disponibile","pt":"Sem planos disponíveis","ar":"لا توجد خطط متاحة"},
@@ -1015,15 +1031,6 @@ export const uiCatalog: Record<string, Record<string, string>> = {
     "ar": "لا توجد سجلات تطابق الفلتر.",
     "tr": "Bu filtrede kayıt yok."
   },
-  "Enter a valid name and email.": {
-    "es": "Introduce un nombre y un correo válidos.",
-    "de": "Gültigen Namen und E-Mail eingeben.",
-    "fr": "Saisissez un nom et un e-mail valides.",
-    "it": "Inserisci nome ed email validi.",
-    "pt": "Digite nome e e-mail válidos.",
-    "ar": "أدخل اسمًا وبريدًا إلكترونيًا صالحين.",
-    "tr": "Geçerli isim ve e-posta gir."
-  },
   "Saved": {
     "es": "Guardado",
     "de": "Gespeichert",
@@ -1573,15 +1580,6 @@ export const uiCatalog: Record<string, Record<string, string>> = {
     "ar": "نظّم حياتك بأمان.",
     "tr": "Hayatını güvenle organize et."
   },
-  "Your full name": {
-    "es": "Nombre completo",
-    "de": "Vollständiger Name",
-    "fr": "Nom complet",
-    "it": "Nome completo",
-    "pt": "Nome completo",
-    "ar": "الاسم الكامل",
-    "tr": "Adınız ve soyadınız"
-  },
   "EMAIL": {
     "es": "CORREO",
     "de": "E-MAIL",
@@ -1618,15 +1616,7 @@ export const uiCatalog: Record<string, Record<string, string>> = {
     "ar": "أعد إدخال كلمة المرور",
     "tr": "Şifrenizi tekrar girin"
   },
-  "By signing up, you agree to our Terms of Service and Privacy Policy.": {
-    "es": "Al registrarte, aceptas las condiciones del servicio y la política de privacidad.",
-    "de": "Mit der Registrierung akzeptierst du Nutzungsbedingungen und Datenschutzerklärung.",
-    "fr": "En vous inscrivant, vous acceptez les conditions d’utilisation et la politique de confidentialité.",
-    "it": "Registrandoti accetti i termini di servizio e l’informativa sulla privacy.",
-    "pt": "Ao se cadastrar, você aceita os termos de serviço e a política de privacidade.",
-    "ar": "بالتسجيل توافق على شروط الخدمة وسياسة الخصوصية.",
-    "tr": "Kayıt olarak Kullanım Şartlarını ve Gizlilik Politikasını kabul etmiş olursun."
-  },
+  "Read the privacy notice and terms before signing up.": {"tr":"Kayıt öncesinde KVKK aydınlatma metnini ve kullanım şartlarını incele.","es":"Consulta el aviso de privacidad y las condiciones antes de registrarte.","de":"Lies vor der Registrierung die Datenschutzhinweise und Bedingungen.","fr":"Consulte les informations de confidentialité et les conditions avant ton inscription.","it":"Leggi l’informativa sulla privacy e le condizioni prima di registrarti.","pt":"Leia o aviso de privacidade e os termos antes de se cadastrar.","ar":"اقرأ إشعار الخصوصية والشروط قبل التسجيل."},
   "Already have an account? ": {
     "es": "¿Ya tienes cuenta? ",
     "de": "Bereits ein Konto? ",

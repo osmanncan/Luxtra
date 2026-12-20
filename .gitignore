@@ -54,3 +54,67 @@ GoogleService-Info.plist
 # Supabase Local
 supabase/.temp/
 supabase/.branch/
+
+# Luxtra local recovery artifacts
+*.luxbak
+*.luxbak.partial
+backend/backup/*.partial
+Recovery-*/
+
+# Offline recovery material
+Luxtra-Recovery.txt
+*.luxbak.age
+*.luxbak.age.*.partial
+
+# Local tools, recovery, environment and credentials
+/.vscode/
+/legacy-snapshots/
+/backend/backup/
+/backend/cloud-qa.cjs
+/backend/gemini-kontrol.html
+/backend/luxtra-kontrol.cmd
+/frontend/tests/cloudQA.test.cjs
+/frontend/tests/localKeyCheck.test.cjs
+*.dpapi
+*.age
+*.partial
+*.pfx
+*.kdbx
+*.der
+*.sqlite*
+*.db
+*.dump
+*.bak
+*.sql.gz
+*.log
+*.jsonl
+*.zip
+*.7z
+*.tar*
+*.aab
+*.apk
+*.ipa
+*.apks
+*.hbc
+*.map
+*.patch
+*.diff
+*.local
+**/credentials.json
+**/*service-account*.json
+**/*firebase-adminsdk*.json
+**/local.properties
+**/.npmrc
+**/.gradle/
+**/coverage/
+**/supabase/.branches/
+**/supabase/functions/.env*
+# Internal review, previews and operational records
+/*-KONTROL.md
+/DUZELTME-DURUMU.md
+/INCELEME-RAPORU.md
+/backend/*.md
+/frontend/*-preview.html
+/publishing/KVKK-*
+/publishing/google-play/VERI-GUVENLIGI.md
+/publishing/google-play/README.md

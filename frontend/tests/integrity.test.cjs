@@ -186,12 +186,12 @@ async function fixture(initial=null,backup=null,failRead=false) {
  let dbUser=auth;
  const query=()=>{const q={order:()=>q,limit:()=>q,insert:()=>Promise.resolve({error:fail?new Error('offline'):null}),update:value=>{updates.push(value);return q},delete:()=>q,select:()=>q,eq:()=>q,single:async()=>({error:fail?new Error('offline'):null}),then:(resolve)=>Promise.resolve({data:[],error:null}).then(resolve)};return q;};
  const client={from:query,rpc:async name=>({data:name==='sync_tracking_preferences'?{revision:null,categories:{}}:name==='reset_tracking_for_owner'?'reset-1':name==='record_subscription_payment'?{next_billing_date:'2027-02-28T12:00:00Z',paid_date:'2027-01-31T12:00:00Z'}:{due_date:'2027-02-28T12:00:00Z',is_completed:false},error:fail?new Error('offline'):null}),auth:{getSession:async()=>({data:{session:{user:dbUser}}}),getUser:async()=>({data:{user:dbUser}}),signOut:async()=>({}),updateUser:async value=>{updates.push(value);return {data:{user:dbUser},error:fail?new Error('offline'):null}}}};
- const purchase={logout:async()=>{},isAvailable:()=>true,checkProStatus:async()=>null};
+ const purchase={logout:async()=>{},identifyUser:async()=>{},isAvailable:()=>true,checkProStatus:async()=>null};
  const storage={
    getItem:async k=>{if(failRead){failRead=false;throw Error('read failed')}return k==='luxtra-storage'?saved??JSON.stringify(initial):backup},
    setItem:async(k,v)=>{saved=v},removeItem:async k=>{if(k==='luxtra-storage-before-v2')backup=null}
  };
- const {useStore:store}=load('src/store/useStore.ts',{'expo-linking':{createURL:route=>'luxtra://'+route},'@react-native-async-storage/async-storage':storage,'react-native':{Alert:{alert:()=>{}}},'../services/supabase':{requireSupabaseClient:()=>client,getSupabaseClient:()=>client},'../services/notificationService':{NotificationService:{reconcile:async state=>{if(state.ownerId&&state.notificationsEnabled)notifications++},requestPermissions:async()=>true}},'../services/purchaseService':{PurchaseService:purchase},'../services/currencyService':{CurrencyService:{convertAmount:async amount=>amount*.025}}});
+ const {useStore:store}=load('src/store/useStore.ts',{'expo-linking':{createURL:route=>'luxtra://'+route},'../services/sessionStorage':{sessionStorage:storage},'react-native':{Alert:{alert:()=>{}}},'../services/supabase':{requireSupabaseClient:()=>client,getSupabaseClient:()=>client},'../services/notificationService':{NotificationService:{reconcile:async state=>{if(state.ownerId&&state.notificationsEnabled)notifications++},requestPermissions:async()=>true}},'../services/purchaseService':{PurchaseService:purchase},'../services/currencyService':{CurrencyService:{convertAmount:async amount=>amount*.025}}});
  await new Promise(r=>setImmediate(r));if(store.getState().hasHydrated)store.getState().acceptSession(auth);
  return {store,auth,client,purchase,updates,get backup(){return backup},get saved(){return JSON.parse(saved).state},get notifications(){return notifications},set fail(value){fail=value},set dbUser(value){dbUser=value}};
 }
@@ -429,6 +429,7 @@ test('only a successful recovery exchange on the reset route opens recovery',asy
  assert.equal((await handle(reset+'?code=valid')).recovery,true);
  assert.equal((await handle(login+'?code=valid','signup')).recovery,false);
  assert.equal(await handle('luxtra://other?code=valid'),null);
+ await assert.rejects(handle(reset+'?code=valid&code=other'),/INVALID_LINK/);
  await assert.rejects(handle(reset+'?type=recovery'));
  await assert.rejects(handle(reset+'?code=expired'));
  await assert.rejects(handle(reset+'?code=valid','signup'));
@@ -495,8 +496,8 @@ test('AI has one monthly basis and omits record names and category names',()=>{
  const result=ai.monthlySummary(subscriptions);
  assert.equal(result.totalMonthly,250);assert.equal(result.sortedSubs[0].amount,150);
  assert.equal(result.sortedCategories[0][1],250);
- const prompt=ai.buildPrompt({language:'tr',subscriptions,tasks:[{title:'private3'}]},'question');
- assert.doesNotMatch(prompt,/private|General/);assert.match(prompt,/3000/);
+ const prompt=ai.buildPrompt({language:'tr',subscriptions,tasks:[{title:'private3'}]},'costs');
+ assert.doesNotMatch(prompt,/private|General|3000/);assert.match(prompt,/recurring monthly costs/);
 });
 test('unavailable quota and UTC month rollover cannot invent free questions',async()=>{
  const f=await fixture(),s=f.store;
@@ -560,6 +561,16 @@ test('mobile session adapter protects stored values, restores after restart and 
   aesEncryptAsync:async value=>({combined:async()=>Buffer.from(value).toString('base64')}),AESSealedData:{fromCombined:v=>v},aesDecryptAsync:async v=>Buffer.from(v,'base64')}
  };
  const storage=()=>load('src/services/sessionStorage.ts',mocks).sessionStorage;
+ const protectedCache=storage();
+ const raw=JSON.stringify({state:{monthlyBudget:4321,subscriptions:[{name:'private record'}]}});
+ map.set('luxtra-storage',raw);
+ assert.equal(await protectedCache.getItem('luxtra-storage'),raw);
+ assert.ok(map.get('luxtra-storage').startsWith('luxtra.enc.1.'));
+ assert.ok(!map.get('luxtra-storage').includes('private record'));
+ assert.equal(await storage().getItem('luxtra-storage'),raw);
+ await Promise.all([protectedCache.setItem('luxtra-storage','old'),protectedCache.setItem('luxtra-storage','new'),protectedCache.removeItem('luxtra-storage')]);
+ assert.equal(await protectedCache.getItem('luxtra-storage'),null);
+
  assert.equal(await storage().getItem('session'),'legacy');assert.ok(!map.get('session').includes('legacy'));
  await storage().setItem('session','new session');assert.equal(await storage().getItem('session'),'new session');
  await storage().removeItem('session');assert.equal(await storage().getItem('session'),null);
@@ -618,25 +629,27 @@ test('reminder preview uses the same local time and clamped date as scheduling',
 
 test('plan selection preserves store package identity and never assumes a missing monthly offer',()=>{
  const {availablePlans,yearlySavings}=load('src/utils/plans.ts');
- const offer=(packageType,price,currencyCode='TRY',priceString=String(price))=>({packageType,product:{price,priceString,currencyCode}});
+ const offer=(packageType,price,currencyCode='TRY',priceString=String(price))=>({packageType,product:{identifier:packageType==='MONTHLY'?'pro_monthly:monthly-base':'pro_yearly:yearly-base',price,priceString,currencyCode}});
  const month=offer('MONTHLY',100),year=offer('ANNUAL',900);
+ assert.deepEqual(availablePlans([{...month,product:{...month.product,identifier:'monthly'}},{...year,product:month.product}]),[]);
  const single=availablePlans([offer('MONTHLY',100,'TRY',' '),year,offer('CUSTOM',1)]);
  assert.equal(single.length,1);assert.equal(single[0],year);assert.equal(yearlySavings(single),null);
  assert.deepEqual(availablePlans([year,month,month]),[month,year]);
  assert.equal(yearlySavings([month,year]),25);
  for(const alternative of [offer('ANNUAL',900,'EUR'),offer('ANNUAL',1200),offer('ANNUAL',0),offer('ANNUAL',1300)])assert.equal(yearlySavings([month,alternative]),null);
 });
-test('AI summary and request use the same date, counts and monthly equivalents while names stay local',()=>{
+test('AI summary uses local data while outgoing text depends only on language and topic',()=>{
  const ai=load('src/services/aiService.ts');
  const context={asOf:new Date(2026,11,14,9),language:'tr',currency:'TRY',
   subscriptions:[bill('local-only',1234,14,{billingCycle:'yearly',category:'local-only'})],
   tasks:[{title:'local-only',isRecurring:true},{title:'local-only',isCompleted:true}]};
- const snapshot=ai.insightBasis(context),prompt=ai.buildPrompt(context,'test');
+ const snapshot=ai.insightBasis(context),prompt=ai.buildPrompt(context,'week');
  assert.equal(snapshot.totalMonthly,1234/12);
  assert.equal(snapshot.active,1);assert.equal(snapshot.recurring,1);
- assert.ok(prompt.includes(context.asOf.toLocaleDateString()));
- assert.match(prompt,/1234\.00/);assert.match(prompt,/102\.83/);
- assert.doesNotMatch(prompt,/local-only/);
+ assert.equal(prompt,ai.buildPrompt({language:'tr'},'week'));
+ assert.doesNotMatch(prompt,/local-only|1234|102\.83|TRY|2026/);
+ assert.throws(()=>ai.buildPrompt(context,'arbitrary text'),/INVALID_TOPIC/);
+ assert.throws(()=>ai.buildPrompt({language:'__proto__'}),/INVALID_TOPIC/);
  context.subscriptions[0].amount=9;
  assert.equal(snapshot.sortedSubs[0].amount,1234/12);
 });
@@ -646,7 +659,7 @@ test('account form keeps login compatible and validates empty or malformed field
  const values={name:' ',email:' deniz@example.com ',password:'abc',confirmation:''};
  assert.deepEqual(accountErrors('login',values),{});
  assert.deepEqual(accountErrors('login',{...values,email:'deniz@',password:''}),{email:'email',password:'required'});
- assert.deepEqual(accountErrors('register',values),{name:'required',password:'length',confirmation:'required'});
+ assert.deepEqual(accountErrors('register',values),{password:'length',confirmation:'required'});
  assert.deepEqual(accountErrors('register',{...values,name:'Deniz',password:'12345678',confirmation:'12345678'}),{});
 });
 test('recovery validates password without asking for login or silently trimming spaces',()=>{
@@ -739,6 +752,10 @@ test('registration awaits confirmation without opening an account and uses a sep
  assert.equal(registration.email,'a@example.invalid');
  assert.equal(registration.options.emailRedirectTo,'luxtra://login');
  assert.equal(registration.options.data.full_name,'Ada');
+ await s.getState().register('  ','a@example.invalid','demo-password');
+ assert.equal('data' in registration.options,false);
+ await s.getState().register(undefined,'a@example.invalid','demo-password');
+ assert.equal('data' in registration.options,false);
  assert.equal(s.getState().ownerId,null);
  f.client.auth.resetPasswordForEmail=async(email,config)=>{reset={email,...config};return {error:null}};
  assert.equal((await s.getState().sendPasswordResetEmail(' a@example.invalid ')).success,true);
@@ -1001,7 +1018,7 @@ test('AI separates full bills due this week, overdue items and annualized cost w
  assert.equal(basis.recurring,1);
  assert.equal(basis.totalMonthly,290);
  const prompt=ai.buildPrompt(context);
- assert.match(prompt,/1240.00/);
+ assert.doesNotMatch(prompt,/1240|290|TRY/);
  assert.doesNotMatch(prompt,/hidden|secret|Music/);
 });
 
@@ -1031,4 +1048,124 @@ test('banner waits for a measured safe width, requests non-personalized ads and 
  assert.equal(ad.requestOptions.requestNonPersonalizedAdsOnly,true);
  ad.onAdFailedToLoad();
  assert.equal(render(),null);
+});
+test('native storage keeps the original record on encryption or decryption failure',async()=>{
+ let original='previous';
+ const storage=load('src/services/sessionStorage.ts',{
+  'react-native':{Platform:{OS:'android'}},
+  '@react-native-async-storage/async-storage':{getItem:async()=>original,setItem:async(_,v)=>{original=v}},
+  'expo-secure-store':{getItemAsync:async()=>'mock'},
+  'expo-crypto':{AESEncryptionKey:{import:async()=>({})},aesEncryptAsync:async()=>{throw Error('unavailable')},
+    AESSealedData:{fromCombined:v=>v},aesDecryptAsync:async()=>{throw Error('unavailable')}}
+ }).sessionStorage;
+ for(const value of ['previous','luxtra.enc.1.unreadable']){
+   original=value;
+   await assert.rejects(storage.getItem('luxtra-storage'),/unavailable/);
+   assert.equal(original,value);
+ }
+});
+test('Only owner-scoped image paths are eligible for signed links',()=>{
+ const {ownAvatar,PHOTO_URL_SECONDS}=load('src/services/avatar.ts');
+ assert.equal(PHOTO_URL_SECONDS,300);
+ for(const path of ['u/profile-123.jpg','u/avatar.png','u/profile.webp'])assert.equal(ownAvatar('u',path),true);
+ for(const path of [null,{},'v/profile.jpg','u/other/a.jpg','u/photo.svg','https://example.invalid/photo.png'])assert.equal(ownAvatar('u',path),false);
+});
+
+test('Profile is rebuilt after verification and only changed metadata is sent',async()=>{
+ const f=await fixture(),s=f.store;
+ assert.equal(s.getState().user.name,'A');
+ assert.equal(f.saved.user,null);
+ await s.getState().updateProfile({name:'A',email:f.auth.email});
+ assert.equal(f.updates.length,0);
+ await s.getState().updateProfile({avatar:'owner-a/profile.jpg'});
+ assert.deepEqual(f.updates[0],{data:{avatar_url:'owner-a/profile.jpg'}});
+ await assert.rejects(s.getState().updateProfile({avatar:'owner-b/private.jpg'}),/INVALID_AVATAR/);
+ await s.getState().updateProfile({name:' '});
+ assert.deepEqual(f.updates[1],{data:{full_name:null}});
+ await s.getState().updateProfile({name:'A',email:'change@example.invalid'});
+ assert.deepEqual(f.updates[2],{email:'change@example.invalid'});
+ s.getState().acceptSession({...f.auth,user_metadata:{full_name:42,avatar_url:'https://example.invalid/avatar'}});
+ assert.equal(s.getState().user.name,'');
+ assert.equal(s.getState().user.avatar,undefined);
+ assert.equal(f.saved.user,null);
+});
+
+test('Interrupted ad preferences suspend requests until the next successful consent check',async()=>{
+ const f=adFixture();
+ await f.ads.prepareAds();
+ f.sdk.AdsConsent.showPrivacyOptionsForm=async()=>{throw Error('offline')};
+ await assert.rejects(f.ads.showAdOptions(),/offline/);
+ assert.equal(f.ads.adSnapshot().ready,false);
+ assert.equal(f.ads.adSnapshot().options,true);
+ await f.ads.prepareAds();
+ assert.equal(f.forms,2);
+ assert.equal(f.starts,1);
+ assert.equal(f.ads.adSnapshot().ready,true);
+});
+
+test('One missing membership source cannot classify a native user as free',async()=>{
+ const f=await fixture(),s=f.store;
+ let server=false,store=null;
+ f.purchase.checkProStatus=async()=>store;
+ f.client.from=()=>{const q={select:()=>q,eq:()=>q,maybeSingle:async()=>server===null?{error:Error('offline')}:{data:{active:server}}};return q};
+ await s.getState().refreshProStatus();
+ assert.equal(s.getState().user.proStatus,'unknown');
+ store=false;server=null;
+ await s.getState().refreshProStatus();
+ assert.equal(s.getState().user.proStatus,'unknown');
+ server=false;
+ await s.getState().refreshProStatus();
+ assert.equal(s.getState().user.proStatus,'verified');
+ assert.equal(s.getState().user.isPro,false);
+});
+
+test('Delayed free result cannot overwrite a newer confirmed subscription',async()=>{
+ const f=await fixture(),s=f.store;
+ let finish;
+ f.client.from=()=>{const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{active:false}})};return q};
+ f.purchase.checkProStatus=()=>new Promise(resolve=>{finish=resolve});
+ const slow=s.getState().refreshProStatus();
+ await new Promise(r=>setImmediate(r));
+ f.purchase.checkProStatus=async()=>true;
+ f.client.from=()=>{const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{active:true}})};return q};
+ await s.getState().refreshProStatus();
+ finish(false);await slow;
+ assert.equal(s.getState().user.isPro,true);
+ assert.equal(s.getState().user.proStatus,'verified');
+});
+
+test('Invalid exchange rates, mismatched bases and overflows never produce monetary totals',async t=>{
+ const {CurrencyService}=load('src/services/currencyService.ts');
+ const {valueRecords}=load('src/hooks/useValuedSubscriptions.ts',{react:{},'../services/currencyService':{}});
+ let response;
+ t.mock.method(globalThis,'fetch',async()=>Response.json(response));
+ for(const rate of [-1,0,'3',Number.MAX_VALUE,null]){
+   response={result:'success',rates:{TRY:rate}};
+   await assert.rejects(CurrencyService.convertAmount(10,'USD','TRY'),/RATES_UNAVAILABLE/);
+   assert.equal(valueRecords([{amount:10,currency:'USD'}],'TRY',{USD_TRY:rate}).ready,false);
+ }
+ response={result:'success',base_code:'EUR',rates:{TRY:2}};
+ assert.equal(await CurrencyService.getRates('USD'),null);
+});
+test('AI quota transport failure clears the previous entitlement and month',async()=>{
+ const f=await fixture(),store=f.store;
+ const ai=load('src/services/aiService.ts',{'./supabase':{requireSupabaseClient:()=>f.client},'../store/useStore':{useStore:store}});
+ store.setState({aiPro:true,freeAiQuestionResetMonth:'2026-01'});
+ f.client.functions={invoke:async()=>{throw Error('offline')}};
+ await assert.rejects(ai.refreshAIQuota(),/AI_UNAVAILABLE/);
+ assert.equal(store.getState().aiPro,null);
+ assert.equal(store.getState().freeAiQuestionResetMonth,'');
+});
+test('Timeline buckets preserve day, kind and id ordering without mutating the source',()=>{
+ const input=[['z','task',17],['b','task',16],['a','payment',16],['a','task',16],['x','payment',17]].map(([id,kind,d])=>({id,kind,date:new Date(2026,11,d,12).toISOString()}));
+ const original=JSON.stringify(input);
+ assert.deepEqual(agenda.groupTimeline(input,period).flatMap(g=>g.data.map(i=>i.kind+i.id)),['paymenta','taska','taskb','paymentx','taskz']);
+ assert.equal(JSON.stringify(input),original);
+});
+
+test('Only registration requires active agreement acceptance',()=>{
+ const {requiresAgreement}=load('src/utils/accountForm.ts');
+ assert.equal(requiresAgreement('register',false),true);
+ assert.equal(requiresAgreement('register',true),false);
+ for(const mode of ['login','reset'])assert.equal(requiresAgreement(mode,false),false);
 });

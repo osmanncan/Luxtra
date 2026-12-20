@@ -32,3 +32,22 @@ test('Android uses its own key, opens Play subscriptions and keeps cancelled pur
  f.sdk.restorePurchases=async()=>({entitlements:{active:{}}});
  assert.equal(await f.service.restorePurchases('A'),false);
 });
+
+test('RevenueCat identity stays with the purchaser until the Play operation finishes',async()=>{
+ for(const operation of ['purchasePackage','restorePurchases']){
+  const f=fixture(),p=f.service;
+  await p.identifyUser('a');
+  let finish;
+  f.sdk[operation]=()=>new Promise(resolve=>{finish=resolve});
+  const transaction=operation==='purchasePackage'?p.purchasePackage({},'a'):p.restorePurchases('a');
+  await new Promise(r=>setImmediate(r));
+  const next=p.identifyUser('b');
+  await new Promise(r=>setImmediate(r));
+  assert.equal(f.current,'a');
+  const info={entitlements:{active:{'Luxtra Pro':{}}}};
+  finish(operation==='purchasePackage'?{customerInfo:info}:info);
+  await transaction;await next;
+  assert.equal(f.current,'b');
+  assert.equal(await p.checkProStatus('a'),null);
+ }
+});

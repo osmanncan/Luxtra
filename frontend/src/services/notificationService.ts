@@ -85,8 +85,8 @@ export const NotificationService = {
         }
         await cleanup();
         return result;
-      }).catch(error => {
-        console.warn('Reminder scheduling failed', error);
+      }).catch(() => {
+        console.warn('Reminder scheduling failed');
         return {permitted:false,scheduled:[],failed:[]};
       });
       return reconcileQueue;
@@ -156,7 +156,7 @@ export const NotificationService = {
                 identifier: id,
             });
         } catch (error) {
-            console.error('Error scheduling notification:', error);
+            console.error('Error scheduling notification');
             return null;
         }
     },

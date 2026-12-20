@@ -162,7 +162,7 @@ export default function SettingsScreen() {
               </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[s.name, { color: c.offWhite }]}>{user?.name || 'User'}</Text>
+              <Text style={[s.name, { color: c.offWhite }]}>{user?.name || 'Luxtra'}</Text>
               <Text style={[s.email, { color: c.subtle }]}>{user?.email || ''}</Text>
             </View>
             {isPro && user?.proStatus==='verified' && (

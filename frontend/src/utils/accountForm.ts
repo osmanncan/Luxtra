@@ -3,9 +3,8 @@ export type AccountValues={name:string;email:string;password:string;confirmation
 export type Field=keyof AccountValues;
 
 export function accountErrors(mode:AccountMode,values:AccountValues){
-  const {name,email,password,confirmation}=values;
+  const {email,password,confirmation}=values;
   const errors:Partial<Record<Field,'required'|'email'|'length'|'match'>>={};
-  if(mode==='register'&&!name.trim())errors.name='required';
   if(mode!=='reset'){
     if(!email.trim())errors.email='required';
     else if(!/^[^\s@]+@[^\s@]+$/.test(email.trim()))errors.email='email';
@@ -17,4 +16,8 @@ export function accountErrors(mode:AccountMode,values:AccountValues){
     else if(password!==confirmation)errors.confirmation='match';
   }
   return errors;
+}
+
+export function requiresAgreement(mode:AccountMode,accepted:boolean){
+  return mode==='register'&&!accepted;
 }

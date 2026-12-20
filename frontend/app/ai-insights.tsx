@@ -1,12 +1,12 @@
 import {useToday,watchDate} from '../src/hooks/useToday';
 import {type ComponentRef,useCallback,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,Keyboard,KeyboardAvoidingView,Platform,ScrollView,StatusBar,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {ActivityIndicator,KeyboardAvoidingView,Platform,ScrollView,StatusBar,Text,TouchableOpacity,View} from 'react-native';
 import {useFocusEffect,useRouter} from 'expo-router';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ArrowLeft,ChevronDown,ChevronUp,Shield,Send,Sparkles} from 'lucide-react-native';
 import {useValuedSubscriptions} from '../src/hooks/useValuedSubscriptions';
 import CurrencyUnavailable from '../src/components/CurrencyUnavailable';
-import {getAIInsight,insightBasis,refreshAIQuota} from '../src/services/aiService';
+import {type Topic,getAIInsight,insightBasis,refreshAIQuota} from '../src/services/aiService';
 import {useThemeColors} from '../src/store/theme';
 import {translations} from '../src/store/translations';
 import {SUB_CATEGORIES,useStore} from '../src/store/useStore';
@@ -15,7 +15,7 @@ import {money} from '../src/utils/overview';
 import {action,icon,panel,type} from '../src/store/design';
 
 type Basis=ReturnType<typeof insightBasis>;
-type Answer={text:string;question:string;basis:Basis};
+type Answer={text:string;question:string;owner:string};
 const line={flexDirection:'row',alignItems:'center',gap:10} as const;
 
 function Summary({basis}:{basis:Basis}){
@@ -70,13 +70,13 @@ function Assistant(){
   const {subscriptions,tasks,language,currency,ownerId,aiPro,freeAiQuestionsUsed,freeAiQuestionResetMonth,canAskAiFree}=useStore();
   const valued=useValuedSubscriptions(subscriptions,currency);
   const t=translations[language].ai;
-  const [answer,setAnswer]=useState<Answer|null>(null);
-  const [question,write]=useState('');
+  const [lastAnswer,setAnswer]=useState<Answer|null>(null);
+  const answer=lastAnswer?.owner===ownerId?lastAnswer:null;
+  const [topic,selectTopic]=useState<Topic>('week');
   const [error,setError]=useState('');
   const [loading,setLoading]=useState(false);
   const [checking,setChecking]=useState(true);
   const busy=useRef(false),checkingRef=useRef(false);
-  const input=useRef<ComponentRef<typeof TextInput>>(null);
   const scroll=useRef<ComponentRef<typeof ScrollView>>(null);
   const quotaReady=freeAiQuestionResetMonth===new Date().toISOString().slice(0,7);
   const canAsk=quotaReady&&canAskAiFree();
@@ -100,23 +100,22 @@ function Assistant(){
     [valued.subscriptions,tasks,language,currency,today]);
   const current=useMemo(()=>insightBasis(context),[context]);
   const hasData=!!(subscriptions.length||current.active);
-  const suggestions=[
-    ...(current.late.tasks||current.late.payments||current.active?[uiText('What should I tackle first?')]:[]),
-    ...(current.week.tasks||current.week.payments?[uiText('How should I plan the next 7 days?')]:[]),
-    ...(subscriptions.length?[uiText('Where can I cut monthly costs?')]:[]),
-  ];
-  const canSend=!loading&&(hasData||!!question.trim());
+  const suggestions = {
+    priority:uiText('What should I tackle first?'),
+    week:uiText('How should I plan the next 7 days?'),
+    costs:uiText('Where can I cut monthly costs?'),
+  };
+  const question=suggestions[topic];
+  const canSend=!loading;
   const ask=async()=>{
     if(!canSend||busy.current||checkingRef.current||!valued.ready||!ownerId||useStore.getState().ownerId!==ownerId)return;
     if(!canAskAiFree()){void reload();return;}
     const prompt=question.trim();
-    const request={...context,asOf:new Date()};
-    const basis=insightBasis(request);
-    Keyboard.dismiss();busy.current=true;setLoading(true);setError('');
+    busy.current=true;setLoading(true);setError('');
     try{
-      const text=await getAIInsight(request,prompt||undefined);
+      const text=await getAIInsight({language},topic);
       if(ownerId!==useStore.getState().ownerId)return;
-      setAnswer({text,question:prompt,basis});write('');
+      setAnswer({text,question:prompt,owner:ownerId});
       useStore.getState().unlockAchievement('ai_curious');
       scroll.current?.scrollTo({y:0,animated:false});
     }catch(e){
@@ -128,7 +127,7 @@ function Assistant(){
     }
   };
   const primary=action(c,'primary');
-  const Glyph=question.trim()?Send:Sparkles;
+  const Glyph=Send;
   return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1,backgroundColor:c.base,paddingTop:safe.top+6}}>
     <StatusBar barStyle={c.statusBarStyle}/>
     <View style={{width:'100%',maxWidth:680,alignSelf:'center',flex:1,paddingHorizontal:20}}>
@@ -144,29 +143,28 @@ function Assistant(){
           {!!answer.question&&<Text style={[type.button,{color:c.muted}]}>{answer.question}</Text>}
           <Text selectable accessibilityLiveRegion="polite" style={[type.body,{color:c.offWhite,lineHeight:24}]}>{answer.text}</Text>
         </View>}
-        {(hasData||answer)?<Summary basis={answer?.basis??current}/>:<Text style={[type.body,{color:c.muted}]}>{uiText('Ask a question or add a record for a personalized suggestion.')}</Text>}
+        {hasData?<Summary basis={current}/>:null}
         {checking?<View style={line}><ActivityIndicator color={c.emerald}/><Text style={[type.body,{color:c.muted}]}>{uiText('Checking quota…','Soru hakkı kontrol ediliyor…')}</Text></View>:
           !quotaReady?<TouchableOpacity accessibilityRole="button" onPress={reload} style={action(c,'secondary').surface}>
             <Text style={[type.button,{color:c.emerald}]}>{uiText('Could not load. Retry.','Yüklenemedi. Tekrar dene.')}</Text>
           </TouchableOpacity>:<>
             <Text style={[type.button,{color:canAsk?c.emerald:c.amber}]}>{aiPro?uiText('Unlimited AI Assistant','Sınırsız AI Asistanı'):uiText('{0}/3 free AI questions remaining','Kalan ücretsiz soru hakkın · {0}/3',[Math.max(0,3-freeAiQuestionsUsed)])}</Text>
             {canAsk&&<>
-              {!!suggestions.length&&!question.trim()&&!loading&&<View style={{gap:8}}>
-                {suggestions.map(prompt=><TouchableOpacity key={prompt} accessibilityRole="button" disabled={loading}
-                  onPress={()=>{write(prompt);input.current?.focus()}} style={[line,{minHeight:44,borderRadius:14,paddingHorizontal:14,paddingVertical:10,backgroundColor:c.emerald+'10'}]}>
-                  <Sparkles size={16} color={c.emerald}/>
-                  <Text style={[type.body,{color:c.offWhite,flex:1}]}>{prompt}</Text>
+              <View style={{gap:8}}>
+                {(Object.keys(suggestions) as Topic[]).map(key=><TouchableOpacity key={key} accessibilityRole="button"
+                  accessibilityState={{selected:topic===key,disabled:loading}} disabled={loading} onPress={()=>selectTopic(key)}
+                  style={[line,{minHeight:44,borderRadius:14,paddingHorizontal:14,paddingVertical:10,backgroundColor:c.emerald+(key===topic?'30':'10')}]}>
+                  <Sparkles size={16} color={key===topic?c.emerald:c.muted}/>
+                  <Text style={[type.body,{color:key===topic?c.emerald:c.offWhite,flex:1}]}>{suggestions[key]}</Text>
                 </TouchableOpacity>)}
-              </View>}
-              <TextInput ref={input} accessibilityLabel={t.askAnything} style={[type.body,{minHeight:100,padding:16,textAlignVertical:'top',color:c.offWhite,backgroundColor:c.inputBg,borderRadius:16}]}
-                multiline maxLength={10000} value={question} onChangeText={write} editable={!loading} placeholder={t.placeholder} placeholderTextColor={c.dim}/>
+              </View>
               <View style={[line,{alignItems:'flex-start'}]}>
                 <Shield size={18} color={c.muted}/>
-                <Text style={[type.small,{color:c.muted,flex:1,lineHeight:20}]}>{uiText('Your question, language, date, currency, totals and counts go to Gemini or xAI. Leave out personal details.')}</Text>
+                <Text style={[type.small,{color:c.muted,flex:1,lineHeight:20}]}>{uiText('Gemini receives only the selected standard question and language. Your figures stay out of the AI request.')}</Text>
               </View>
               <TouchableOpacity accessibilityRole="button" disabled={!canSend} accessibilityState={{disabled:!canSend,busy:loading}} onPress={ask} style={[primary.surface,!canSend&&!loading&&{opacity:0.55}]}>
                 {loading?<ActivityIndicator color={primary.ink}/>:<Glyph {...icon} color={primary.ink}/>}
-                <Text style={[type.button,{color:primary.ink,flexShrink:1}]}>{loading?t.analyzing:question.trim()?uiText('Send','Gönder'):answer?t.newInsight:t.getInsight}</Text>
+                <Text style={[type.button,{color:primary.ink,flexShrink:1}]}>{loading?t.analyzing:uiText('Send','Gönder')}</Text>
               </TouchableOpacity>
             </>}
             {!aiPro&&<TouchableOpacity accessibilityRole="button" onPress={()=>router.push('/modal')} style={{minHeight:44,justifyContent:'center',alignItems:'center'}}>

@@ -34,13 +34,22 @@ export function groupTimeline(items:AgendaItem[],now:Date){
   const weekEnd=7-(now.getDay()||7);
   const {key,distance,today}=dateIndex(now);
   const month=today.slice(0,7);
-  const groups=periods.map(key=>({key,data:[] as AgendaItem[]}));
+  // Group by local calendar day once instead of recalculating it on each comparison.
+  const days=new Map<string,AgendaItem[]>();
   for(const item of items){
-    const diff=distance(item.date);
-    const group=diff<0?0:diff===0?1:diff===1?2:diff<=weekEnd?3:key(item.date).startsWith(month)?4:5;
-    groups[group].data.push(item);
+    const day=key(item.date);
+    const bucket=days.get(day);
+    if(bucket)bucket.push(item);
+    else days.set(day,[item]);
   }
-  for(const group of groups) group.data.sort((a,b)=>key(a.date).localeCompare(key(b.date)) || a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id));
+  const groups=periods.map(key=>({key,data:[] as AgendaItem[]}));
+  for(const day of [...days.keys()].sort()){
+    const bucket=days.get(day)!;
+    const diff=distance(bucket[0].date);
+    const group=diff<0?0:diff===0?1:diff===1?2:diff<=weekEnd?3:day.startsWith(month)?4:5;
+    bucket.sort((a,b)=>a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id));
+    for(const item of bucket)groups[group].data.push(item);
+  }
   return groups.filter(group=>group.data.length);
 }
 

@@ -58,10 +58,14 @@ test('Android preview and Play profiles select APK and AAB with restricted permi
 });
 const publishing=path.resolve(__dirname,'../../publishing');
 const play=path.join(publishing,'google-play');
-test('GitHub Pages serves the current bilingual privacy and deletion pages',()=>{
+test('GitHub Pages keeps bilingual published pages separate from unreleased drafts',()=>{
  for(const file of ['index.html','account-deletion.html']){
   const read=dir=>fs.readFileSync(path.join(dir,file),'utf8').replace(/\r\n/g,'\n');
-  assert.equal(read(path.resolve(publishing,'../docs')),read(path.join(publishing,'docs')),file);
+  const live=read(path.resolve(publishing,'../docs'));
+  assert.doesNotMatch(live,/Yerel taslak|Local draft/i);
+  for(const lang of ['tr','en'])assert.ok(live.includes('id="lang-'+lang+'"'),file);
+  assert.ok(live.includes('mailto:osmancann25@gmail.com'),file);
+  assert.ok(read(path.join(publishing,'docs')).includes('Local draft'),file);
  }
 });
 test('Play listing drafts have valid lengths and no embedded store prices',()=>{
@@ -116,4 +120,44 @@ test('live ad units are reserved for production and Android defers ad measuremen
   const delay=meta.find(item=>item.$['android:name']==='com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT');
   assert.equal(delay.$['android:value'],'true');
  });
+});
+
+test('KVKK controller, draft status, transfers and backup target match both app and web',()=>{
+ const app=fs.readFileSync(path.resolve(__dirname,'../app/policies.tsx'),'utf8');
+ const policy=fs.readFileSync(path.join(publishing,'docs/index.html'),'utf8');
+ const deletion=fs.readFileSync(path.join(publishing,'docs/account-deletion.html'),'utf8');
+ for(const page of [policy,deletion,app]){
+   for(const value of ['Osmancan Altınkaynak','osmancann25@gmail.com','30 gün','30 days','Yerel taslak','Local draft'])assert.ok(page.includes(value),value);
+   assert.doesNotMatch(page,/kabul etmiş sayılırsınız|by using this app you agree/i);
+ }
+ for(const page of [policy,app])for(const name of ['OneDrive’a otomatik yedek gönderimi durduruldu','Automatic backups to Microsoft OneDrive have stopped','Supabase','Gemini','RevenueCat','m.9','m.11','m.5/2-c'])assert.ok(page.includes(name),name);
+ for(const page of [policy,deletion]){
+   assert.equal(page.match(/id="lang-tr"/g)?.length,1);
+   assert.equal(page.match(/id="lang-en"/g)?.length,1);
+ }
+});
+
+test('Every Turkish and English agreement, privacy and deletion paragraph matches the local web draft',()=>{
+ const source=fs.readFileSync(path.resolve(__dirname,'../app/policies.tsx'),'utf8').split('const copy=')[1];
+ const copy=JSON.parse(source.slice(0,source.lastIndexOf('}')+1));
+ for(const language of ['tr','en'])for(const [index,file] of [[0,'index'],[1,'index'],[2,'account-deletion']]){
+   const web=fs.readFileSync(path.join(publishing,'docs',file+'.html'),'utf8');
+   const section=web.split('id="lang-'+language+'"')[1].split('id="lang-')[0];
+   assert.ok(copy[language][index].length);
+   for(const paragraph of copy[language][index])assert.ok(section.includes(paragraph),language+' '+file+' '+paragraph.slice(0,35));
+ }
+});
+
+test('Local Android manifest follows backup, blocked permissions and ad measurement settings when generated',async t=>{
+ const manifest=path.resolve(__dirname,'../android/app/src/main/AndroidManifest.xml');
+ if(!fs.existsSync(manifest))return t.skip('Managed Expo checkout without generated Android directory');
+ const api=require('expo/config-plugins').AndroidConfig.Manifest;
+ const doc=await api.readAndroidManifestAsync(manifest);
+ const app=api.getMainApplicationOrThrow(doc);
+ assert.equal(app.$['android:allowBackup'],'false');
+ for(const permission of require('../app.json').expo.android.blockedPermissions){
+   const entries=doc.manifest['uses-permission'].filter(p=>p.$['android:name']===permission);
+   assert.ok(entries.length&&entries.every(p=>p.$['tools:node']==='remove'),permission);
+ }
+ assert.equal(app['meta-data'].find(m=>m.$['android:name']==='com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT')?.$['android:value'],'true');
 });

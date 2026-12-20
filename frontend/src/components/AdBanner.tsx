@@ -28,6 +28,8 @@ function HomePlacement(){
     if(width>=320&&!failed)void prepareAds();
     return ()=>setFocused(false);
   },[width,failed]));
+  // A load failure may retry on the next visit, never in a render loop.
+  useFocusEffect(useCallback(()=>()=>setFailed(false),[]));
   if(failed)return null;
   const config=focused&&ready&&width>=320?bannerConfig():null;
   return <View onLayout={event=>setWidth(Math.floor(event.nativeEvent.layout.width))}

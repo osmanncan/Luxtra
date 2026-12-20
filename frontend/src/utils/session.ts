@@ -16,6 +16,8 @@ export async function exchangeAuthLink(
   const endpoint = (u: URL) => u.protocol + '//' + u.host + u.pathname.replace(/\/$/, '');
   const recovery = endpoint(parsed) === endpoint(new URL(resetUrl));
   if (!recovery && endpoint(parsed) !== endpoint(new URL(loginUrl))) return null;
+  if (parsed.username || parsed.password || parsed.searchParams.getAll('code').length > 1)
+    throw new Error('INVALID_LINK');
   const code = parsed.searchParams.get('code');
   if (parsed.searchParams.has('error') || (recovery && !code)) throw new Error('INVALID_LINK');
   if (!code) return null;

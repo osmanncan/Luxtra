@@ -1,3 +1,4 @@
+import {ownAvatar,PHOTO_URL_SECONDS} from '../../src/services/avatar';
 import {useToday} from '../../src/hooks/useToday';
 import {useShallow} from 'zustand/react/shallow';
 import {useRouter} from 'expo-router';
@@ -29,11 +30,11 @@ function useProfilePhoto(owner?:string,path?:string){
   const [photo,setPhoto]=useState<{path:string;url:string}>();
   useEffect(()=>{
     const client=getSupabaseClient();
-    if(!owner || !client || !path?.startsWith(owner+'/')) return;
+    if(!owner || !client || !ownAvatar(owner,path)) return;
     let active=true;
     const load=async()=>{
       try {
-        const {data}=await client.storage.from('avatars').createSignedUrl(path,3600);
+        const {data}=await client.storage.from('avatars').createSignedUrl(path,PHOTO_URL_SECONDS);
         if(active) setPhoto(data?.signedUrl?{path,url:data.signedUrl}:undefined);
       } catch { if(active) setPhoto(undefined); }
     };
@@ -44,7 +45,7 @@ function useProfilePhoto(owner?:string,path?:string){
       if(AppState.currentState!=='active')return;
       const now=Date.now();
       if(now>=refreshAt){
-        refreshAt=now+50*60000;
+        refreshAt=now+(PHOTO_URL_SECONDS-60)*1000;
         void load();
       }
       timer=setTimeout(schedule,refreshAt-now);
@@ -53,7 +54,7 @@ function useProfilePhoto(owner?:string,path?:string){
     schedule();
     return ()=>{active=false;clearTimeout(timer);listener.remove()};
   },[owner,path]);
-  return owner && path?.startsWith(owner+'/') && photo?.path===path ? photo.url : null;
+  return owner && ownAvatar(owner,path) && photo?.path===path ? photo.url : null;
 }
 
 export default function OverviewScreen() {
@@ -105,7 +106,7 @@ export default function OverviewScreen() {
           if (await StoreReview.hasAction()) {
             await StoreReview.requestReview();
           }
-        } catch (e) { console.error(e); }
+        } catch (e) { console.warn('Home action failed'); }
       }, 2000);
     }
     if (streakCount >= 30 && !achievements.includes('streak_30')) unlockAchievement('streak_30');

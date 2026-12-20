@@ -1,14 +1,15 @@
-Bu hafta hangi ödemelerin var? Luxtra’yı açtığında önündeki yedi günün toplamını ve yaklaşan tarihleri görebilirsin. İnternet faturanı, müzik üyeliğini ve araç muayeneni aynı zaman çizelgesinde takip et.
+Bu hafta hangi ödemelerin var? Luxtra’da önündeki yedi günün ödeme toplamını ve yaklaşan tarihleri görebilirsin. İnternet faturanı, müzik üyeliğini ve araç muayeneni aynı zaman çizelgesinde takip et.
 
 Ödeme günlerini planla
-Aboneliğinin tutarını ve yenileme tarihini gir. Hatırlatma saatini seç. Ödemeyi yaptığında kaydını işaretle ve bir sonraki vadeyi gör. Luxtra para transferi yapmaz.
+Tutarı ve yenileme tarihini gir, ardından bir hatırlatma ayarla. Ödemeyi yaptığında kaydını işaretle ve bir sonraki vadeyi gör. Luxtra ödeme kaydı tutar, para transferi yapmaz.
 
 Bütçeni gözden geçir
-Aylık ve yıllık aboneliklerinin aylık ortalamasını, kategori dağılımını ve bütçende kalan tutarı karşılaştır. Farklı para birimlerindeki kayıtlar için kur bilgisi gerektiğinde internet bağlantısı kullanılır.
+Aylık ve yıllık aboneliklerinin aylık maliyetini, kategori dağılımını ve bütçende kalan tutarı karşılaştır. Döviz kurlarını almak için internet bağlantısı gerekir.
 
-Günlük işlerini düzenle
+Görevlerini düzenle
 Görevlerine tarih ekle, gecikenleri bul ve tamamladıklarını geçmişte incele. Kayıtlarını hesabınla eşitle. Desteklenen cihazlarda biyometrik kilit kullanabilirsin.
 
-Ücretsiz planda 10 abonelik, 10 açık görev ve ayda 3 yapay zekâ sorusu yer alır. Yapay zekâ özelliğini kullanırsan sorun ve özet verilerin yanıt üretmek için işlenir. Özel bilgilerini sorulara ekleme.
+Ücretsiz plan ve Luxtra Pro
+Ücretsiz planda 10 abonelik, 10 açık görev ve ayda 3 yapay zekâ sorusu yer alır. Ücretsiz sürüm reklam içerir. Yapay zekâyı kullanırsan yazdığın soru ve finansal özetlerin yanıt üretmek için işlenir. Sorularına özel bilgilerini ekleme.
 
-Luxtra Pro ile aylık takvim, gelişmiş filtreler, tekrarlanan görevler ve PDF veya CSV raporları kullanabilirsin. Ücretsiz sürüm reklam içerir. Aylık ve yıllık Pro planlarının fiyatını ve yenileme koşullarını satın almadan önce Google Play’de inceleyebilirsin.
+Luxtra Pro ile aylık takvim, gelişmiş filtreler, tekrarlanan görevler ve PDF veya CSV raporları kullanabilirsin. Aylık ve yıllık planların fiyatını ve yenileme koşullarını satın almadan önce Google Play’de inceleyebilirsin.
