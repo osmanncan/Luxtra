@@ -1,7 +1,13 @@
 -- 0 disables enforcement. Raise only after full Play availability.
+-- A pre-release server can already expose this RPC. Preserve its configured minimum.
+do $bootstrap$
+begin
+if to_regprocedure('public.minimum_android_build()') is null then
 create function public.minimum_android_build() returns integer
 language sql stable security invoker set search_path = pg_catalog
 as $$ select 0 $$;
+end if;
+end $bootstrap$;
 revoke all on function public.minimum_android_build() from public;
 grant execute on function public.minimum_android_build() to anon, authenticated;
 

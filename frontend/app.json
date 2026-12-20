@@ -2,8 +2,8 @@
   "expo": {
     "name": "Luxtra",
     "slug": "Luxtra",
-    "owner": "ossmancan",
-    "version": "1.1.1",
+    "owner": "osmancann",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./design/assets/images/icon.png",
     "scheme": "luxtra",
@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.luxtra.app",
-      "versionCode": 11,
+      "versionCode": 13,
       "adaptiveIcon": {
         "foregroundImage": "./design/assets/images/adaptive-icon.png",
         "backgroundColor": "#030712"
@@ -75,7 +75,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "35d6dbd9-46d6-4124-ac1f-dee430d7c6cc"
+        "projectId": "4ea4c4e1-a84a-4fb0-a168-b2b1e11bc40a"
       }
     }
   }

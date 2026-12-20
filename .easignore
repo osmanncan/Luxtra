@@ -1,0 +1,131 @@
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env
+.env*
+.env*.local
+
+# tasks
+TODO.md
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders
+/ios
+/android
+
+# High Security & Certificates
+play-store-key.json
+google-services.json
+GoogleService-Info.plist
+*.keystore
+
+# Supabase Local
+**/supabase/.temp/
+**/supabase/.branch/
+
+# Luxtra local recovery artifacts
+*.luxbak
+*.luxbak.partial
+backend/backup/*.partial
+Recovery-*/
+
+# Offline recovery material
+Luxtra-Recovery.txt
+*.luxbak.age
+*.luxbak.age.*.partial
+
+# Local tools, recovery, environment and credentials
+/.vscode/
+/legacy-snapshots/
+/backend/backup/
+/backend/cloud-qa.cjs
+/backend/gemini-kontrol.html
+/backend/luxtra-kontrol.cmd
+/frontend/tests/cloudQA.test.cjs
+/frontend/tests/localKeyCheck.test.cjs
+*.dpapi
+*.age
+*.partial
+*.pfx
+*.kdbx
+*.der
+*.sqlite*
+*.db
+*.dump
+*.bak
+*.sql.gz
+*.log
+*.jsonl
+*.zip
+*.7z
+*.tar*
+*.aab
+*.apk
+*.ipa
+*.apks
+*.hbc
+*.map
+*.patch
+*.diff
+*.local
+**/credentials.json
+**/*service-account*.json
+**/*firebase-adminsdk*.json
+**/local.properties
+**/.npmrc
+**/.gradle/
+**/coverage/
+**/supabase/.branches/
+**/supabase/functions/.env*
+# Internal review, previews and operational records
+/*-KONTROL.md
+/DUZELTME-DURUMU.md
+/INCELEME-RAPORU.md
+/backend/*.md
+/frontend/*-preview.html
+/publishing/KVKK-*
+/publishing/google-play/VERI-GUVENLIGI.md
+/publishing/google-play/README.md
+
+# Android cloud builds use only the mobile project.
+/backend/
+/docs/
+/publishing/
+/frontend/tests/
+/frontend/android/
+/frontend/ios/
+/README.md
+.git/
+/frontend/supabase/

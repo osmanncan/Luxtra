@@ -1,0 +1,25 @@
+# Allow only mobile runtime sources and build inputs when frontend is the EAS root.
+/*
+!/app
+!/src
+!/design
+!/constants
+!/app.json
+!/package.json
+!/package-lock.json
+!/eas.json
+!/metro.config.js
+!/babel.config.js
+!/react-native.config.js
+!/tsconfig.json
+!/withAndroidAds.js
+**/.env*
+**/*.jks
+**/*.keystore
+**/*.p12
+**/*.pem
+**/*.key
+**/*.dpapi
+**/*.luxbak*
+**/credentials.json
+**/google-services.json

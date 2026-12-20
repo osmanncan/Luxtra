@@ -275,3 +275,15 @@ test('Upgrade rehearsal: preserve existing records, roll back DDL, run AI quota 
  assert.equal(sent.length,3);
  for(const body of sent){assert.ok(body.includes(prompt));assert.ok(!body.includes(id));assert.doesNotMatch(body,/private-|321\.45/)}
 });
+
+test('Android migration preserves a preinstalled minimum version RPC',async t=>{
+ const db=await database('20261220000200');
+ t.after(()=>db.close());
+ await db.exec('create function public.minimum_android_build() returns integer language sql stable security invoker set search_path=pg_catalog as $$ select 13 $$;');
+ await db.exec(fs.readFileSync(path.resolve(__dirname,'../../backend/supabase/migrations/20261220000200_android_build.sql'),'utf8'));
+ for(const role of ['anon','authenticated']){
+   await db.exec('set role '+role);
+   assert.equal((await db.query('select public.minimum_android_build() as minimum')).rows[0].minimum,13);
+   await db.exec('reset role');
+ }
+});

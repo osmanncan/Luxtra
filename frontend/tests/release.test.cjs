@@ -16,8 +16,8 @@ test('one Expo project, consistent versions and native identifiers', () => {
   }
   assert.equal(expo.ios.bundleIdentifier, 'com.luxtra.app');
   assert.equal(expo.android.package, expo.ios.bundleIdentifier);
-  assert.equal(expo.owner,'ossmancan');
-  assert.equal(expo.extra.eas.projectId, '35d6dbd9-46d6-4124-ac1f-dee430d7c6cc');
+  assert.equal(expo.owner,'osmancann');
+  assert.equal(expo.extra.eas.projectId, '4ea4c4e1-a84a-4fb0-a168-b2b1e11bc40a');
   assert.equal(eas.cli.appVersionSource, 'remote');
   assert.equal(eas.build.production.autoIncrement, true);
 });
@@ -65,7 +65,7 @@ test('GitHub Pages keeps bilingual published pages separate from unreleased draf
   assert.doesNotMatch(live,/Yerel taslak|Local draft/i);
   for(const lang of ['tr','en'])assert.ok(live.includes('id="lang-'+lang+'"'),file);
   assert.ok(live.includes('mailto:osmancann25@gmail.com'),file);
-  assert.ok(read(path.join(publishing,'docs')).includes('Local draft'),file);
+  assert.doesNotMatch(read(path.join(publishing,'docs')),/Yerel taslak|Local draft/i,file);
  }
 });
 test('Play listing drafts have valid lengths and no embedded store prices',()=>{
@@ -122,15 +122,15 @@ test('live ad units are reserved for production and Android defers ad measuremen
  });
 });
 
-test('KVKK controller, draft status, transfers and backup target match both app and web',()=>{
+test('KVKK controller, revision status, transfers and disabled backup schedule match both app and web',()=>{
  const app=fs.readFileSync(path.resolve(__dirname,'../app/policies.tsx'),'utf8');
  const policy=fs.readFileSync(path.join(publishing,'docs/index.html'),'utf8');
  const deletion=fs.readFileSync(path.join(publishing,'docs/account-deletion.html'),'utf8');
  for(const page of [policy,deletion,app]){
-   for(const value of ['Osmancan Altınkaynak','osmancann25@gmail.com','30 gün','30 days','Yerel taslak','Local draft'])assert.ok(page.includes(value),value);
-   assert.doesNotMatch(page,/kabul etmiş sayılırsınız|by using this app you agree/i);
+   for(const value of ['Osmancan Altınkaynak','osmancann25@gmail.com','30 gün','30 days'])assert.ok(page.includes(value),value);
+   assert.doesNotMatch(page,/Yerel taslak|Local draft|kabul etmiş sayılırsınız|by using this app you agree/i);
  }
- for(const page of [policy,app])for(const name of ['OneDrive’a otomatik yedek gönderimi durduruldu','Automatic backups to Microsoft OneDrive have stopped','Supabase','Gemini','RevenueCat','m.9','m.11','m.5/2-c'])assert.ok(page.includes(name),name);
+ for(const page of [policy,app])for(const name of ['Otomatik yerel yedekleme ve süreye bağlı otomatik silme durduruldu','Automatic local backups and scheduled deletion have stopped','OneDrive’a otomatik yedek gönderimi durduruldu','Automatic backups to Microsoft OneDrive have stopped','Supabase','Gemini','RevenueCat','m.9','m.11','m.5/2-c'])assert.ok(page.includes(name),name);
  for(const page of [policy,deletion]){
    assert.equal(page.match(/id="lang-tr"/g)?.length,1);
    assert.equal(page.match(/id="lang-en"/g)?.length,1);

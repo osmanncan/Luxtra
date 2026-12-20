@@ -52,8 +52,8 @@ GoogleService-Info.plist
 *.keystore
 
 # Supabase Local
-supabase/.temp/
-supabase/.branch/
+**/supabase/.temp/
+**/supabase/.branch/
 
 # Luxtra local recovery artifacts
 *.luxbak

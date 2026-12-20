@@ -1,7 +1,7 @@
 {
   "name": "luxtra",
   "main": "expo-router/entry",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "scripts": {
     "check:backend": "node --test tests/database.test.cjs tests/edge.test.cjs tests/androidBuild.test.cjs",
     "start": "expo start",
@@ -35,6 +35,7 @@
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.6",
     "expo-store-review": "~58.0.3",
+    "expo-system-ui": "~58.0.7",
     "expo-web-browser": "~58.1.0",
     "lucide-react-native": "^0.574.0",
     "react": "19.3.0",
@@ -43,7 +44,7 @@
     "react-native-confetti-cannon": "^1.5.2",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-get-random-values": "~1.11.0",
-    "react-native-google-mobile-ads": "^16.2.3",
+    "react-native-google-mobile-ads": "17.6.1",
     "react-native-purchases": "^9.10.4",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
